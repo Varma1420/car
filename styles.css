@@ -50,13 +50,42 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-body.is-home.has-fine-cursor:not(.reduced-motion),
-body.is-home.has-fine-cursor:not(.reduced-motion) a,
-body.is-home.has-fine-cursor:not(.reduced-motion) button,
-body.is-home.has-fine-cursor:not(.reduced-motion) input,
-body.is-home.has-fine-cursor:not(.reduced-motion) select,
-body.is-home.has-fine-cursor:not(.reduced-motion) textarea {
-  cursor: none;
+html:has(body.has-fine-cursor),
+body.has-fine-cursor {
+  cursor: url("assets/images/cursor-car.png") 4 14, auto;
+}
+
+body.has-fine-cursor a,
+body.has-fine-cursor button,
+body.has-fine-cursor [role="button"],
+body.has-fine-cursor select,
+body.has-fine-cursor summary,
+body.has-fine-cursor .service-slide,
+body.has-fine-cursor .hero-marquee-item,
+body.has-fine-cursor .product-card-link,
+body.has-fine-cursor .hairline-row,
+body.has-fine-cursor label[for],
+body.has-fine-cursor input[type="submit"],
+body.has-fine-cursor input[type="button"],
+body.has-fine-cursor input[type="checkbox"],
+body.has-fine-cursor input[type="radio"] {
+  cursor: url("assets/images/cursor-car-hover.png") 4 14, pointer;
+}
+
+body.has-fine-cursor input[type="text"],
+body.has-fine-cursor input[type="email"],
+body.has-fine-cursor input[type="tel"],
+body.has-fine-cursor input[type="password"],
+body.has-fine-cursor input[type="number"],
+body.has-fine-cursor input[type="search"],
+body.has-fine-cursor textarea {
+  cursor: text;
+}
+
+body.has-fine-cursor button:disabled,
+body.has-fine-cursor input:disabled,
+body.has-fine-cursor [aria-disabled="true"] {
+  cursor: not-allowed;
 }
 
 body.drawer-open,
@@ -457,104 +486,7 @@ body.is-home:not(.reduced-motion) .grain-canvas {
   display: block;
 }
 
-/* ---- Custom Car Cursor ---- */
-.custom-cursor {
-  position: fixed;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-  z-index: 9500;
-  display: none;
-  opacity: 0;
-  transform: translate3d(-160px, -160px, 0);
-  transition: opacity 0.2s var(--ease);
-}
-
-body.is-home.has-fine-cursor:not(.reduced-motion) .custom-cursor {
-  display: block;
-}
-
-.custom-cursor.is-ready {
-  opacity: 1;
-}
-
-.cursor-dot {
-  position: absolute;
-  top: -3px;
-  left: -3px;
-  width: 6px;
-  height: 6px;
-  background: var(--orange);
-  border-radius: 50%;
-  box-shadow: 0 0 8px rgba(204, 85, 0, 0.9);
-  transition: transform 0.16s var(--ease), background-color 0.12s linear;
-}
-
-.cursor-car-wrap {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  width: 66px;
-  height: 36px;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 1px solid rgba(204, 85, 0, 0.55);
-  background: #0a0a0a;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.72), 0 0 12px rgba(204, 85, 0, 0.22);
-  transform-origin: top left;
-  transition: transform 0.22s var(--ease), border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
-}
-
-.cursor-car-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 56%;
-  transform: scale(1.38);
-  filter: contrast(1.06) saturate(1.1);
-}
-
-.cursor-label {
-  position: absolute;
-  top: 18px;
-  left: 82px;
-  padding: 2px 7px;
-  background: rgba(10, 10, 10, 0.88);
-  border: 1px solid rgba(204, 85, 0, 0.45);
-  border-radius: 3px;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--orange);
-  white-space: nowrap;
-  opacity: 0;
-  transition: opacity 0.2s var(--ease);
-}
-
-.custom-cursor.is-active .cursor-dot {
-  transform: scale(1.35);
-  background: var(--orange-bright);
-}
-
-.custom-cursor.is-active .cursor-car-wrap {
-  transform: scale(1.1);
-  border-color: var(--orange);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.8), 0 0 18px rgba(204, 85, 0, 0.45);
-}
-
-.custom-cursor.is-active .cursor-label {
-  opacity: 1;
-}
-
-.custom-cursor.is-pressed .cursor-car-wrap {
-  transform: scale(0.94);
-  border-color: var(--orange-bright);
-}
-
-.custom-cursor.is-pressed .cursor-dot {
-  background: var(--orange-bright);
-}
+/* ---- Custom Car Cursor handled natively via cursor: url() on body.has-fine-cursor ---- */
 
 /* ---- Navigation (Sticky Dark Glass Header) ---- */
 .site-nav {

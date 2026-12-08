@@ -33,8 +33,6 @@
   const preloaderBar = document.getElementById("preloader-bar");
   const preloaderPct = document.getElementById("preloader-pct");
   const grainCanvas = document.getElementById("grain-canvas");
-  const cursorEl = document.getElementById("custom-cursor");
-  const cursorLabelEl = document.getElementById("cursor-label");
 
   const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   const finePointerQuery = window.matchMedia("(pointer: fine)");
@@ -477,9 +475,7 @@
     removeCornerSparkle(ctx, drawX, drawY, drawW, drawH, targetW, targetH);
   }
 
-  // ---- Home Effects (Grain, Cursor, Scrollytelling RAF) ----
-  const cursorState = { x: -100, y: -100, tx: -100, ty: -100, initialized: false };
-
+  // ---- Home Effects (Grain, Scrollytelling RAF) ----
   function startGrain() {
     if (!grainCanvas || reducedMotionQuery.matches) return;
     const tile = document.createElement("canvas");
@@ -529,38 +525,6 @@
       grainTimer = null;
     }
   }
-
-  // ---- Cursor Event Listeners (only active when homeEffectsActive) ----
-  window.addEventListener("mousemove", (e) => {
-    if (!homeEffectsActive || !finePointerQuery.matches || reducedMotionQuery.matches) return;
-    cursorState.tx = e.clientX;
-    cursorState.ty = e.clientY;
-    if (!cursorState.initialized) {
-      cursorState.x = e.clientX;
-      cursorState.y = e.clientY;
-      cursorState.initialized = true;
-    }
-    if (cursorEl) cursorEl.classList.add("is-ready");
-
-    const target = e.target.closest("[data-cursor], a, button, .service-slide");
-    if (target) {
-      let label = target.getAttribute("data-cursor") || "VIEW";
-      if (target.classList.contains("service-slide")) {
-        label = target.classList.contains("is-open") ? "ENQUIRE" : "OPEN";
-      }
-      cursorEl.classList.add("is-active");
-      cursorLabelEl.textContent = label;
-    } else {
-      cursorEl.classList.remove("is-active");
-      cursorLabelEl.textContent = "";
-    }
-  });
-
-  window.addEventListener("mousedown", () => {
-    if (!homeEffectsActive || !cursorEl) return;
-    cursorEl.classList.add("is-pressed");
-    window.setTimeout(() => cursorEl.classList.remove("is-pressed"), 120);
-  });
 
   // ---- Home Page Render ----
   function renderHome() {
@@ -1302,13 +1266,6 @@
       const isMobileView = window.innerWidth < CFG.frames.mobileBreakpoint;
       const framesUpdated = frameLoadedTick !== lastSeenFrameTick;
       lastSeenFrameTick = frameLoadedTick;
-
-      // Custom cursor lerp (0.18)
-      if (finePointerQuery.matches && cursorEl && cursorState.initialized) {
-        cursorState.x += (cursorState.tx - cursorState.x) * 0.18;
-        cursorState.y += (cursorState.ty - cursorState.y) * 0.18;
-        cursorEl.style.transform = `translate3d(${cursorState.x}px, ${cursorState.y}px, 0)`;
-      }
 
       // 1. Unified Hero Scroll-Scrubbed Canvas (desktop + mobile)
       if (heroWrapper && heroCanvas) {

@@ -540,6 +540,7 @@
       cursorState.y = e.clientY;
       cursorState.initialized = true;
     }
+    if (cursorEl) cursorEl.classList.add("is-ready");
 
     const target = e.target.closest("[data-cursor], a, button, .service-slide");
     if (target) {

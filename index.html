@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hunterz Car Accessories — Automotive Customization Studio &amp; Store · Vijayawada</title>
+  <meta name="description" content="Hunterz Car Accessories in Vijayawada, Andhra Pradesh. Paint protection film (PPF), ceramic coating, alloy wheels, 4x4 builds, Thar mods, car audio, detailing and online accessories store." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Outfit:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Preloader (shown only when landing on home route) -->
+  <div id="preloader" class="preloader is-hidden" role="status" aria-live="polite" aria-label="Loading Hunterz showcase">
+    <div class="preloader-inner">
+      <img src="assets/logo/logo.png" alt="Hunterz Car Accessories" class="preloader-logo" width="160" height="160" />
+      <div class="preloader-bar-track" aria-hidden="true">
+        <div id="preloader-bar" class="preloader-bar"></div>
+      </div>
+      <div class="preloader-meta">
+        <span class="mono-label">INITIALIZING SHOWROOM</span>
+        <span id="preloader-pct" class="mono-label">000</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Film grain overlay (home route only) -->
+  <canvas id="grain-canvas" class="grain-canvas" aria-hidden="true"></canvas>
+
+  <!-- Custom cursor (desktop pointer:fine + home route only) -->
+  <div id="custom-cursor" class="custom-cursor" aria-hidden="true">
+    <div class="cursor-ring"></div>
+    <div class="cursor-dot"></div>
+    <span id="cursor-label" class="cursor-label"></span>
+  </div>
+
+  <!-- Persistent Fixed Navigation -->
+  <header id="site-nav" class="site-nav">
+    <div class="nav-inner">
+      <a href="#/" class="nav-brand" data-cursor="VIEW" aria-label="Hunterz Car Accessories Home">
+        <img src="assets/logo/logo.png" alt="Hunterz Car Accessories" class="nav-logo" />
+        <span class="nav-brand-text">HUNTERZ</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#/services" class="nav-link" data-scroll-target="services" data-cursor="VIEW">Services</a>
+        <a href="#/shop" class="nav-link" data-cursor="VIEW">Shop</a>
+        <a href="#/pricing" class="nav-link" data-scroll-target="pricing" data-cursor="VIEW">Pricing</a>
+        <a href="#/visit" class="nav-link" data-scroll-target="visit" data-cursor="VIEW">Visit</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a href="#/visit" id="nav-book-btn" class="btn btn-primary btn-sm nav-book-btn" data-scroll-target="enquiry-form" data-cursor="BOOK">Book an Appointment</a>
+        <a href="#/login" id="nav-auth-link" class="nav-link nav-auth-link" data-cursor="VIEW">Login</a>
+        <button type="button" id="nav-cart-btn" class="nav-cart-btn" aria-label="Open cart" data-cursor="VIEW">
+          <span class="nav-cart-text">CART</span>
+          <span id="nav-cart-count" class="cart-badge">0</span>
+        </button>
+        <button type="button" id="nav-menu-btn" class="nav-menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu" data-cursor="MENU">
+          <span>MENU</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Full-Screen Menu -->
+  <div id="mobile-menu" class="mobile-menu" role="dialog" aria-modal="true" aria-label="Site menu" hidden>
+    <div class="mobile-menu-header">
+      <img src="assets/logo/logo.png" alt="Hunterz Car Accessories" class="nav-logo" />
+      <button type="button" id="mobile-menu-close" class="btn btn-ghost btn-sm" aria-label="Close menu">CLOSE</button>
+    </div>
+    <nav class="mobile-menu-links" aria-label="Mobile navigation">
+      <a href="#/" class="mobile-menu-link">Home</a>
+      <a href="#/services" class="mobile-menu-link" data-scroll-target="services">Services</a>
+      <a href="#/shop" class="mobile-menu-link">Shop Accessories</a>
+      <a href="#/pricing" class="mobile-menu-link" data-scroll-target="pricing">Pricing</a>
+      <a href="#/visit" class="mobile-menu-link" data-scroll-target="visit">Visit &amp; Book</a>
+      <a href="#/cart" class="mobile-menu-link">Cart (<span id="mobile-menu-cart-count">0</span>)</a>
+      <a href="#/login" id="mobile-menu-auth-link" class="mobile-menu-link">Login / Register</a>
+    </nav>
+    <div class="mobile-menu-footer">
+      <p class="mono-label orange">VIJAYAWADA · ANDHRA PRADESH</p>
+      <p class="mobile-menu-addr" id="mobile-menu-addr"></p>
+    </div>
+  </div>
+
+  <!-- Main View Outlet -->
+  <main id="app" tabindex="-1"></main>
+
+  <!-- Slide-in Cart Drawer -->
+  <div id="cart-backdrop" class="drawer-backdrop" hidden></div>
+  <aside id="cart-drawer" class="cart-drawer" role="dialog" aria-modal="true" aria-labelledby="cart-drawer-title" hidden>
+    <div class="cart-drawer-head">
+      <div>
+        <span class="mono-label orange">YOUR GARAGE BAG</span>
+        <h2 id="cart-drawer-title" class="drawer-title">CART</h2>
+      </div>
+      <button type="button" id="cart-drawer-close" class="btn btn-ghost btn-sm" aria-label="Close cart">CLOSE</button>
+    </div>
+    <div id="cart-drawer-body" class="cart-drawer-body"></div>
+  </aside>
+
+  <!-- Persistent Footer -->
+  <footer id="site-footer" class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand-col">
+          <img src="assets/logo/logo.png" alt="Hunterz Car Accessories" class="footer-logo" loading="lazy" />
+          <p class="footer-brand-name">Hunterz Car Accessories</p>
+          <p class="footer-address" id="footer-address"></p>
+        </div>
+        <div class="footer-links-col">
+          <span class="mono-label orange">STUDIO</span>
+          <a href="#/services" data-scroll-target="services" data-cursor="VIEW">Services</a>
+          <a href="#/pricing" data-scroll-target="pricing" data-cursor="VIEW">Pricing</a>
+          <a href="#/visit" data-scroll-target="visit" data-cursor="VIEW">Visit</a>
+        </div>
+        <div class="footer-links-col">
+          <span class="mono-label orange">STORE</span>
+          <a href="#/shop" data-cursor="VIEW">Shop</a>
+          <a href="#/cart" data-cursor="VIEW">Cart</a>
+          <a href="#/login" id="footer-auth-link" data-cursor="VIEW">Login</a>
+        </div>
+        <div class="footer-links-col">
+          <span class="mono-label orange">CONNECT</span>
+          <a href="tel:+919959895500" id="footer-phone" data-cursor="VIEW">+91 99598 95500</a>
+          <a href="mailto:hunterzvijaywada@gmail.com" id="footer-email" data-cursor="VIEW">hunterzvijaywada@gmail.com</a>
+          <span class="footer-hours" id="footer-hours">Open · Closes 9 PM</span>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span class="mono-label" id="footer-copyright">Copyright © 2026 Hunterz Car Accessories.</span>
+        <span class="mono-label">VIJAYAWADA · ANDHRA PRADESH</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Floating WhatsApp + Back-to-Top Controls -->
+  <div class="floating-controls">
+    <a id="floating-wa" href="#" target="_blank" rel="noopener noreferrer" class="floating-wa" aria-label="Chat on WhatsApp" data-cursor="BOOK">
+      <span>Chat on WhatsApp</span>
+    </a>
+    <button type="button" id="back-to-top" class="back-to-top" aria-label="Back to top" data-cursor="VIEW">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M8 13V3M8 3L3.5 7.5M8 3L12.5 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- Printable Invoice Mount (only visible during @media print) -->
+  <div id="print-invoice" class="print-invoice" aria-hidden="true"></div>
+
+  <script src="config.js"></script>
+  <script src="products.js"></script>
+  <script src="store.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

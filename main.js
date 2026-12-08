@@ -52,6 +52,20 @@
   let preloaderFinished = false;
   let lastFocusBeforeDrawer = null;
 
+  // Navigation history stack with per-entry scroll position snapshot
+  const navHistoryStack = [];
+  let activeHistoryIdx = 0;
+  let activeHash = window.location.hash || "#/";
+  let initialRouteResolved = false;
+
+  try {
+    if (!window.history.state || typeof window.history.state.hc !== "number") {
+      window.history.replaceState({ hc: 0 }, "", window.location.href);
+    } else {
+      activeHistoryIdx = window.history.state.hc;
+    }
+  } catch {}
+
   // Frame caches
   let frameLoadedTick = 0;
   const framePool = {
@@ -91,6 +105,28 @@
     const spec = CFG.frames[kind];
     const dir = framePool.isMobile ? spec.mobileDir : spec.desktopDir;
     return dir + "/" + frameFileName(spec.prefix, zeroIndex + 1, spec.pad, spec.ext);
+  }
+
+  function renderBackBarHtml(fallbackHash, rightHtml = "") {
+    return `
+      <div class="page-top-bar">
+        <button type="button" class="page-back-btn" data-back-btn data-back-fallback="${escapeHtml(fallbackHash)}" aria-label="Go back">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M13 8H3M3 8L7.5 3.5M3 8L7.5 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" />
+          </svg>
+          <span>BACK</span>
+        </button>
+        ${rightHtml}
+      </div>
+    `;
+  }
+
+  function goBackInRouter(fallbackHash) {
+    if (navHistoryStack.length > 0 && activeHistoryIdx > 0) {
+      window.history.back();
+      return;
+    }
+    window.location.hash = fallbackHash || "#/shop";
   }
 
   function mediaSlotHtml({ src, alt, fallbackName, cls = "", lazy = true }) {
@@ -159,11 +195,22 @@
 
   function updateAuthLinks() {
     const user = STORE.auth.getUser();
+    const avatarSvg = navAuthLink ? navAuthLink.querySelector(".nav-avatar-svg") : null;
+    const avatarInitial = navAuthLink ? navAuthLink.querySelector(".nav-avatar-initial") : null;
+
     if (user) {
       const firstName = user.name.split(/\s+/)[0] || "Account";
+      const initial = firstName.charAt(0).toUpperCase() || "A";
       if (navAuthLink) {
-        navAuthLink.textContent = firstName.toUpperCase() + " · ACCOUNT";
+        navAuthLink.classList.add("is-authenticated");
         navAuthLink.href = "#/account";
+        navAuthLink.setAttribute("aria-label", firstName + " Account");
+        navAuthLink.setAttribute("title", firstName + " · Account");
+        if (avatarSvg) avatarSvg.hidden = true;
+        if (avatarInitial) {
+          avatarInitial.textContent = initial;
+          avatarInitial.hidden = false;
+        }
       }
       if (mobileMenuAuthLink) {
         mobileMenuAuthLink.textContent = firstName.toUpperCase() + " · ACCOUNT";
@@ -175,8 +222,15 @@
       }
     } else {
       if (navAuthLink) {
-        navAuthLink.textContent = "LOGIN";
+        navAuthLink.classList.remove("is-authenticated");
         navAuthLink.href = "#/login";
+        navAuthLink.setAttribute("aria-label", "Login or register");
+        navAuthLink.setAttribute("title", "Login");
+        if (avatarSvg) avatarSvg.hidden = false;
+        if (avatarInitial) {
+          avatarInitial.textContent = "";
+          avatarInitial.hidden = true;
+        }
       }
       if (mobileMenuAuthLink) {
         mobileMenuAuthLink.textContent = "LOGIN";
@@ -441,16 +495,46 @@
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    ctx.fillStyle = "#0A0A0A";
+    const isDismantle = canvas.id === "dismantle-canvas";
+    ctx.fillStyle = isDismantle ? "#000000" : "#0A0A0A";
     ctx.fillRect(0, 0, targetW, targetH);
 
     const isPortrait = rect.height > rect.width;
+    const isMobileCanvas = window.innerWidth < CFG.frames.mobileBreakpoint || isPortrait;
     const imgRatio = img.naturalWidth / img.naturalHeight;
-    const boxRatio = targetW / targetH;
 
     let drawW, drawH, drawX, drawY;
-    if (!isPortrait) {
-      // Landscape: cover-fit
+    if (isDismantle) {
+      // Wheel dismantle: fit 100% uncropped wheel & exploded components inside safe callout stage
+      const safeTop = !isMobileCanvas
+        ? Math.round((rect.width < 1024 ? 128 : 118) * dpr)
+        : Math.round(4 * dpr);
+      const safeBottom = Math.round((isMobileCanvas ? 4 : 96) * dpr);
+      const safeSide = Math.round((isMobileCanvas ? 4 : 24) * dpr);
+      const availW = Math.max(40, targetW - safeSide * 2);
+      const availH = Math.max(40, targetH - safeTop - safeBottom);
+      const availRatio = availW / availH;
+
+      if (availRatio > imgRatio) {
+        drawH = availH;
+        drawW = availH * imgRatio;
+      } else {
+        drawW = availW;
+        drawH = availW / imgRatio;
+      }
+      drawX = (targetW - drawW) / 2;
+      drawY = safeTop + (availH - drawH) / 2;
+
+      const calloutsLayer = document.getElementById("dismantle-callouts");
+      if (calloutsLayer) {
+        calloutsLayer.style.setProperty("--w-x", (drawX / dpr).toFixed(2) + "px");
+        calloutsLayer.style.setProperty("--w-y", (drawY / dpr).toFixed(2) + "px");
+        calloutsLayer.style.setProperty("--w-w", (drawW / dpr).toFixed(2) + "px");
+        calloutsLayer.style.setProperty("--w-h", (drawH / dpr).toFixed(2) + "px");
+      }
+    } else if (!isPortrait) {
+      // Hero landscape: full-bleed cover-fit edge-to-edge
+      const boxRatio = targetW / targetH;
       if (boxRatio > imgRatio) {
         drawW = targetW;
         drawH = targetW / imgRatio;
@@ -458,19 +542,17 @@
         drawH = targetH;
         drawW = targetH * imgRatio;
       }
+      drawX = (targetW - drawW) / 2;
+      drawY = (targetH - drawH) / 2;
     } else {
-      // Portrait: contain-fit, vertically centered on --black
-      if (boxRatio > imgRatio) {
-        drawH = targetH;
-        drawW = targetH * imgRatio;
-      } else {
-        drawW = targetW;
-        drawH = targetW / imgRatio;
-      }
+      // Hero portrait/tablet: full-width cover-scale framing centered on the vehicle (no small preview strip)
+      const minScale = Math.max(targetW / img.naturalWidth, (targetH * 0.68) / img.naturalHeight);
+      drawW = img.naturalWidth * minScale;
+      drawH = img.naturalHeight * minScale;
+      drawX = (targetW - drawW) / 2;
+      drawY = (targetH - drawH) / 2;
     }
 
-    drawX = (targetW - drawW) / 2;
-    drawY = (targetH - drawH) / 2;
     ctx.drawImage(img, drawX, drawY, drawW, drawH);
     removeCornerSparkle(ctx, drawX, drawY, drawW, drawH, targetW, targetH);
   }
@@ -531,7 +613,7 @@
     const featuredServices = CFG.services.filter((s) => s.featured);
     const moreServices = CFG.services.filter((s) => !s.featured);
     const featuredProducts = PRODUCTS.filter((p) => p.featured).slice(0, 4);
-    const statementWords = "We enhance the way you experience your car.".split(" ");
+    const statementWords = "We enhance the way you experience your car".split(" ");
 
     const isReduced = reducedMotionQuery.matches;
 
@@ -552,7 +634,7 @@
               <div class="hero-accent-block">
                 <h1 class="display-home hero-slide-title" data-page-heading tabindex="-1">
                   <span class="hero-line">DRIVE BEYOND</span>
-                  <span class="hero-line"><span class="accent-word">ORDINARY</span>.</span>
+                  <span class="hero-line"><span class="accent-word">ORDINARY</span></span>
                 </h1>
                 <p class="hero-subtitle">Premium automotive upgrades. Precision detailing. Protection that makes every drive exceptional.</p>
               </div>
@@ -563,7 +645,7 @@
               <div class="hero-editorial-grid">
                 <div class="hero-accent-block">
                   <span class="mono-label orange hero-kicker">PAINT PROTECTION FILM</span>
-                  <h2 class="display-home hero-slide-title">KEEP YOUR CAR LOOKING <span class="accent-word">NEW</span>.</h2>
+                  <h2 class="display-home hero-slide-title">KEEP YOUR CAR LOOKING <span class="accent-word">NEW</span></h2>
                   <p class="hero-copy">Your car faces scratches, stone chips, road debris and everyday wear. Paint Protection Film adds an invisible protective layer that helps preserve your vehicle's original finish.</p>
                 </div>
                 <ul class="hero-highlights" aria-label="Paint Protection Film benefits">
@@ -579,7 +661,7 @@
               <div class="hero-editorial-grid hero-editorial-split">
                 <div class="hero-accent-block">
                   <span class="mono-label orange hero-kicker">CAR AUDIO EXPERIENCE</span>
-                  <h2 class="display-home hero-slide-title">FEEL EVERY <span class="accent-word">BEAT</span>.</h2>
+                  <h2 class="display-home hero-slide-title">FEEL EVERY <span class="accent-word">BEAT</span></h2>
                   <p class="hero-copy">Transform every journey into an immersive listening experience with premium automotive audio upgrades.</p>
                 </div>
                 <ul class="hero-highlights" aria-label="Car audio upgrade highlights">
@@ -590,11 +672,11 @@
               </div>
             </div>
 
-            <!-- Slide 04/04 — Services & Products CTA + Category Marquee (80-100%) -->
+            <!-- Slide 04/04 — Services & Products CTA + Horizontal Scrolling Category Marquee (80-100%) -->
             <div class="hero-chapter hero-ch-4" data-ch="3">
               <div class="hero-ch4-top">
                 <div class="hero-accent-block">
-                  <h2 class="display-home hero-slide-title">MORE THAN <span class="accent-word">ACCESSORIES</span>.</h2>
+                  <h2 class="display-home hero-slide-title">MORE THAN <span class="accent-word">ACCESSORIES</span></h2>
                 </div>
               </div>
 
@@ -605,11 +687,11 @@
                       .map(
                         (dupIdx) => `
                       <div class="hero-marquee-group" ${dupIdx === 1 ? 'aria-hidden="true"' : ""}>
-                        <button type="button" class="marquee-cat-btn" data-marquee-cat="ppf" ${dupIdx === 1 ? 'tabindex="-1"' : ""} data-cursor="VIEW"><span class="marquee-dot" aria-hidden="true"></span>PPF</button>
-                        <button type="button" class="marquee-cat-btn" data-marquee-cat="ceramic" ${dupIdx === 1 ? 'tabindex="-1"' : ""} data-cursor="VIEW"><span class="marquee-dot" aria-hidden="true"></span>CERAMIC</button>
-                        <button type="button" class="marquee-cat-btn" data-marquee-cat="4x4" ${dupIdx === 1 ? 'tabindex="-1"' : ""} data-cursor="VIEW"><span class="marquee-dot" aria-hidden="true"></span>4X4</button>
-                        <button type="button" class="marquee-cat-btn" data-marquee-cat="audio" ${dupIdx === 1 ? 'tabindex="-1"' : ""} data-cursor="VIEW"><span class="marquee-dot" aria-hidden="true"></span>AUDIO</button>
-                        <button type="button" class="marquee-cat-btn" data-marquee-cat="wheels" ${dupIdx === 1 ? 'tabindex="-1"' : ""} data-cursor="VIEW"><span class="marquee-dot" aria-hidden="true"></span>WHEELS</button>
+                        <button type="button" class="marquee-cat-btn" data-marquee-cat="ppf" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>PPF</button>
+                        <button type="button" class="marquee-cat-btn" data-marquee-cat="ceramic" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>CERAMIC</button>
+                        <button type="button" class="marquee-cat-btn" data-marquee-cat="4x4" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>4X4</button>
+                        <button type="button" class="marquee-cat-btn" data-marquee-cat="audio" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>AUDIO</button>
+                        <button type="button" class="marquee-cat-btn" data-marquee-cat="wheels" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>WHEELS</button>
                       </div>`
                       )
                       .join("")}
@@ -617,8 +699,8 @@
                 </div>
 
                 <div class="hero-ch4-actions">
-                  <a href="#/services" class="btn btn-primary" data-scroll-target="services" data-cursor="VIEW">EXPLORE OUR SERVICES</a>
-                  <a href="#/shop" class="btn btn-outline-orange" data-cursor="VIEW">VIEW PRODUCTS</a>
+                  <a href="#/services" class="btn btn-primary" data-scroll-target="services">EXPLORE OUR SERVICES</a>
+                  <a href="#/shop" class="btn btn-outline-orange">VIEW PRODUCTS</a>
                 </div>
               </div>
             </div>
@@ -635,20 +717,56 @@
         </div>
       </section>
 
-      <!-- SECTION 2 — STATEMENT (100vh) -->
+      <!-- SECTION 2 — THE HUNTERZ EXPERIENCE (Cinematic Storytelling) -->
       <section id="section-statement" class="statement-section" aria-label="The Hunterz Experience">
+        <div class="statement-visual-layer" aria-hidden="true">
+          <div class="exp-media-left">
+            <img src="assets/images/services/ppf.png" alt="" loading="lazy" />
+          </div>
+          <div class="exp-media-right">
+            <img src="assets/images/services/interior.png" alt="" loading="lazy" />
+          </div>
+          <div class="exp-glow-wash"></div>
+        </div>
+
         <div class="statement-inner">
-          <span class="mono-label orange">02 — THE HUNTERZ EXPERIENCE</span>
+          <div class="exp-kicker-row">
+            <span class="exp-sweep-line" aria-hidden="true"></span>
+            <span class="mono-label orange">THE HUNTERZ EXPERIENCE</span>
+            <span class="exp-sweep-line exp-sweep-right" aria-hidden="true"></span>
+          </div>
+
           <p id="statement-headline" class="statement-headline">
-            ${statementWords.map((w) => `<span class="statement-word">${escapeHtml(w)}</span>`).join(" ")}
+            ${statementWords
+              .map(
+                (w, wIdx) =>
+                  `<span class="statement-word" style="--w-idx: ${wIdx};">${escapeHtml(w)}</span>`
+              )
+              .join(" ")}
           </p>
-          <p class="body-copy">
+
+          <p id="statement-subcopy" class="body-copy statement-subcopy">
             A premium automotive customization destination in Vijayawada, bringing together protection, styling, comfort, technology and performance solutions for modern vehicles.
           </p>
+
+          <div id="statement-pillars" class="statement-pillars">
+            <div class="exp-pillar">
+              <span class="mono-label orange">PROTECTION</span>
+              <span class="exp-pillar-text">Self-healing PPF &amp; ceramic gloss shield</span>
+            </div>
+            <div class="exp-pillar">
+              <span class="mono-label orange">CRAFTSMANSHIP</span>
+              <span class="exp-pillar-text">Bespoke 4&times;4 builds &amp; leather interiors</span>
+            </div>
+            <div class="exp-pillar">
+              <span class="mono-label orange">PRECISION</span>
+              <span class="exp-pillar-text">Engineering-grade fit &amp; wheel alignment</span>
+            </div>
+          </div>
         </div>
       </section>
 
-      <!-- SECTION 3 — WHEEL DISMANTLE (Pinned 350vh) -->
+      <!-- SECTION 3 — ALLOY WHEELS & TYRES EXPLODED ENGINEERING VIEW -->
       <section id="section-dismantle" class="pinned-wrapper" style="height: ${CFG.sections.dismantleHeightVh}vh;" aria-label="Alloy Wheels and Tyres Breakdown">
         <div class="sticky-stage">
           ${
@@ -658,35 +776,138 @@
           }
 
           <div class="dismantle-header">
-            <span class="mono-label orange">03 — ALLOY WHEELS &amp; TYRES</span>
+            <span class="mono-label orange">ALLOY WHEELS &amp; TYRES</span>
             <h2 class="display-store reveal-headline">
-              <span class="line-mask"><span class="line-inner">Look <span class="accent-word">closer</span>.</span></span>
+              <span class="line-mask"><span class="line-inner">Look <span class="accent-word">closer</span></span></span>
             </h2>
           </div>
 
           <div id="dismantle-callouts" class="dismantle-callouts-layer">
-            <svg class="dismantle-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              ${CFG.sections.dismantleCallouts
+            <div class="dismantle-wheel-box" aria-hidden="true">
+              <svg id="dismantle-svg" class="dismantle-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+                ${[
+                  { id: "tyre", dotX: 12.5, dotY: 56, endX: 12.5, endY: 94 },
+                  { id: "barrel", dotX: 31, dotY: 27, endX: 30, endY: 2 },
+                  { id: "rim", dotX: 54.5, dotY: 22, endX: 52, endY: 2 },
+                  { id: "cap", dotX: 67.2, dotY: 47.5, endX: 67.2, endY: 5 },
+                  { id: "bolts", dotX: 73.5, dotY: 59.5, endX: 73.5, endY: 94 },
+                  { id: "disc", dotX: 81.5, dotY: 66, endX: 84, endY: 94 },
+                  { id: "caliper", dotX: 90.8, dotY: 46, endX: 96, endY: 20 }
+                ]
+                  .map(
+                    (c, idx) => `
+                    <polyline class="callout-line" data-callout-idx="${idx}" data-part-id="${c.id}"
+                          points="${c.dotX},${c.dotY} ${c.endX},${c.endY}"
+                          pathLength="100"
+                          style="opacity: ${isReduced ? 1 : 0};" />`
+                  )
+                  .join("")}
+              </svg>
+              ${[
+                { id: "tyre", name: "TYRE", dotX: 12.5, dotY: 56 },
+                { id: "barrel", name: "WHEEL BARREL", dotX: 31, dotY: 27 },
+                { id: "rim", name: "ALLOY RIM", dotX: 54.5, dotY: 22 },
+                { id: "cap", name: "CENTRE CAP", dotX: 67.2, dotY: 47.5 },
+                { id: "bolts", name: "WHEEL BOLTS", dotX: 73.5, dotY: 59.5 },
+                { id: "disc", name: "BRAKE DISC", dotX: 81.5, dotY: 66 },
+                { id: "caliper", name: "BRAKE CALIPER", dotX: 90.8, dotY: 46 }
+              ]
                 .map(
                   (c, idx) => `
-                  <line class="callout-line" data-callout-idx="${idx}"
-                        x1="${c.dotX}" y1="${c.dotY}" x2="${c.labelX + 6}" y2="${c.labelY}"
-                        style="opacity: ${isReduced ? 1 : 0};" />`
+                  <button type="button"
+                          class="callout-dot-btn ${isReduced ? "is-visible" : ""}"
+                          data-callout-idx="${idx}"
+                          data-part-id="${c.id}"
+                          aria-label="Inspect ${c.name}"
+                          style="left: ${c.dotX}%; top: ${c.dotY}%; pointer-events: auto;">
+                    <span class="callout-dot"></span>
+                  </button>`
                 )
                 .join("")}
-            </svg>
-            ${CFG.sections.dismantleCallouts
-              .map(
-                (c, idx) => `
-                <div class="callout-item ${isReduced ? "is-visible" : ""}" data-callout-idx="${idx}">
-                  <span class="callout-dot" style="left: ${c.dotX}%; top: ${c.dotY}%;"></span>
-                  <div class="callout-card" style="left: ${c.labelX}%; top: ${c.labelY}%;">
-                    <span class="mono-label orange">${escapeHtml(c.label)}</span>
-                    <p>${escapeHtml(c.text)}</p>
-                  </div>
-                </div>`
-              )
-              .join("")}
+            </div>
+
+            <div class="dismantle-cards-grid">
+              ${[
+                {
+                  id: "tyre",
+                  name: "TYRE",
+                  sub: "Premium Performance Tyre",
+                  desc: "High-performance rubber compound & tread",
+                  posClass: "pos-tyre",
+                  threshold: 0.22
+                },
+                {
+                  id: "barrel",
+                  name: "WHEEL BARREL",
+                  sub: "Inner Wheel Barrel",
+                  desc: "Deep-dish forged outer barrel structure",
+                  posClass: "pos-barrel",
+                  threshold: 0.34
+                },
+                {
+                  id: "rim",
+                  name: "ALLOY RIM",
+                  sub: "Multi-Spoke Alloy Wheel",
+                  desc: "Lightweight multi-spoke alloy construction",
+                  posClass: "pos-rim",
+                  threshold: 0.46
+                },
+                {
+                  id: "cap",
+                  name: "CENTRE CAP",
+                  sub: "Alloy Wheel Centre Cap",
+                  desc: "CNC-machined centre hub cap finish",
+                  posClass: "pos-cap",
+                  threshold: 0.58
+                },
+                {
+                  id: "bolts",
+                  name: "WHEEL BOLTS",
+                  sub: "High-Strength Wheel Bolts",
+                  desc: "High-tensile precision lug fasteners",
+                  posClass: "pos-bolts",
+                  threshold: 0.68
+                },
+                {
+                  id: "disc",
+                  name: "BRAKE DISC",
+                  sub: "Ventilated Disc Rotor",
+                  desc: "Cross-drilled ventilated braking rotor",
+                  posClass: "pos-disc",
+                  threshold: 0.78
+                },
+                {
+                  id: "caliper",
+                  name: "BRAKE CALIPER",
+                  sub: "Performance Brake Caliper",
+                  desc: "Multi-piston high-performance braking system",
+                  posClass: "pos-caliper",
+                  threshold: 0.85
+                }
+              ]
+                .map(
+                  (c, idx) => `
+                  <button type="button"
+                          class="callout-item callout-card-btn ${c.posClass} ${isReduced ? "is-visible" : ""}"
+                          data-callout-idx="${idx}"
+                          data-part-id="${c.id}"
+                          data-threshold="${c.threshold}"
+                          aria-pressed="false">
+                    <span class="callout-card">
+                      <span class="mono-label orange">${c.name}</span>
+                      <span class="callout-sub">${c.sub}</span>
+                      <span class="callout-desc">${c.desc}</span>
+                    </span>
+                  </button>`
+                )
+                .join("")}
+            </div>
+
+            <div id="dismantle-alignment-pill" class="dismantle-alignment-pill ${isReduced ? "is-visible" : ""}">
+              <span class="alignment-tag">RELATED SERVICE</span>
+              <span class="alignment-title">WHEEL ALIGNMENT — Precision Wheel Alignment</span>
+              <a href="#/services" class="text-link-orange" id="alignment-service-link">View Alignment Service &rarr;</a>
+            </div>
           </div>
 
           <div class="stage-progress-track" aria-hidden="true">
@@ -699,10 +920,10 @@
       <section id="section-services" class="services-section" aria-label="Hunterz Services">
         <div class="container">
           <div class="section-header">
-            <span class="mono-label orange">04 — WHAT WE DO</span>
+            <span class="mono-label orange">WHAT WE DO</span>
             <h2 class="display-store reveal-headline">
               <span class="line-mask"><span class="line-inner">Complete automotive <span class="accent-word">solutions</span></span></span>
-              <span class="line-mask" data-stagger="1"><span class="line-inner">under one roof.</span></span>
+              <span class="line-mask" data-stagger="1"><span class="line-inner">under one roof</span></span>
             </h2>
           </div>
         </div>
@@ -800,9 +1021,9 @@
       <section id="section-pricing" class="pricing-section section-pad" aria-label="Pricing Guide">
         <div class="container">
           <div class="section-header">
-            <span class="mono-label orange">05 — PRICING</span>
+            <span class="mono-label orange">PRICING</span>
             <h2 class="display-store reveal-headline">
-              <span class="line-mask"><span class="line-inner"><span class="accent-word">Honest</span> prices. Starting points.</span></span>
+              <span class="line-mask"><span class="line-inner"><span class="accent-word">Honest</span> prices, starting points</span></span>
             </h2>
           </div>
 
@@ -839,9 +1060,9 @@
       <section id="section-featured-shop" class="teaser-section section-pad" aria-label="Featured Car Accessories">
         <div class="container">
           <div class="section-header">
-            <span class="mono-label orange">06 — SHOP</span>
+            <span class="mono-label orange">SHOP</span>
             <h2 class="display-store reveal-headline">
-              <span class="line-mask"><span class="line-inner"><span class="accent-word">Accessories</span>, delivered.</span></span>
+              <span class="line-mask"><span class="line-inner"><span class="accent-word">Accessories</span>, delivered</span></span>
             </h2>
           </div>
 
@@ -860,9 +1081,9 @@
         <div class="container">
           <div class="visit-grid">
             <div>
-              <span class="mono-label orange">07 — GET IN TOUCH</span>
+              <span class="mono-label orange">GET IN TOUCH</span>
               <h2 class="display-store reveal-headline" style="margin-top: 12px;">
-                <span class="line-mask"><span class="line-inner">Let's talk about your <span class="accent-word">car</span>.</span></span>
+                <span class="line-mask"><span class="line-inner">Let's talk about your <span class="accent-word">car</span></span></span>
               </h2>
               <p class="body-copy" style="margin-top: 18px;">
                 Looking for the right upgrade, protection solution or customization for your vehicle? Talk to the Hunterz team and let us help you find the right solution.
@@ -918,7 +1139,7 @@
             </div>
 
             <div id="enquiry-form" class="enquiry-panel">
-              <h3 class="display-sub">Tell us what <span class="accent-word">your car needs</span>.</h3>
+              <h3 class="display-sub">Tell us what <span class="accent-word">your car needs</span></h3>
               <form id="home-enquiry-form" class="form-stack" novalidate>
                 <div class="field">
                   <label for="enq-name" class="field-label">Your name</label>
@@ -989,7 +1210,7 @@
           Math.round((CFG.frames.hero.count - 1) * 0.65),
           CFG.frames.hero.count - 1
         ];
-        const labels = ["01 ARRIVAL", "02 PROTECTION", "03 STYLE", "04 COMPLETE BUILD"];
+        const labels = ["ARRIVAL", "PROTECTION", "STYLE", "COMPLETE BUILD"];
         heroGal.innerHTML = chapterIndices
           .map(
             (idx, i) => `
@@ -1072,6 +1293,7 @@
         const idx = slideMap[cat];
         const acc = document.getElementById("services-accordion");
         if (acc && typeof idx === "number") {
+          acc.dataset.hoverLockUntil = String(Date.now() + 1300);
           const slides = acc.querySelectorAll(".service-slide");
           slides.forEach((s, i) => {
             const active = i === idx;
@@ -1083,6 +1305,64 @@
       });
     });
 
+    // 2c. Exploded wheel interactive component exploration + related alignment service link
+    const dismantleLayer = document.getElementById("dismantle-callouts");
+    if (dismantleLayer) {
+      const partCards = Array.from(dismantleLayer.querySelectorAll(".callout-card-btn"));
+      const partDots = Array.from(dismantleLayer.querySelectorAll(".callout-dot-btn"));
+      const partLines = Array.from(dismantleLayer.querySelectorAll(".callout-line"));
+      let selectedPartIdx = -1;
+
+      const setSelectedPart = (idx) => {
+        selectedPartIdx = idx;
+        dismantleLayer.classList.toggle("has-selection", idx >= 0);
+        partCards.forEach((c, i) => {
+          const active = i === idx;
+          c.classList.toggle("is-selected", active);
+          c.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+        partDots.forEach((d, i) => d.classList.toggle("is-selected", i === idx));
+        partLines.forEach((l, i) => l.classList.toggle("is-selected", i === idx));
+      };
+
+      const bindPartEvents = (el, idx) => {
+        el.addEventListener("mouseenter", () => {
+          if (window.innerWidth >= 768) setSelectedPart(idx);
+        });
+        el.addEventListener("mouseleave", () => {
+          if (window.innerWidth >= 768 && dismantleLayer.dataset.lockedIdx !== String(idx)) {
+            setSelectedPart(dismantleLayer.dataset.lockedIdx ? Number(dismantleLayer.dataset.lockedIdx) : -1);
+          }
+        });
+        el.addEventListener("click", () => {
+          const alreadyLocked = dismantleLayer.dataset.lockedIdx === String(idx);
+          if (alreadyLocked) {
+            delete dismantleLayer.dataset.lockedIdx;
+            setSelectedPart(-1);
+          } else {
+            dismantleLayer.dataset.lockedIdx = String(idx);
+            setSelectedPart(idx);
+          }
+        });
+      };
+
+      partCards.forEach((c, i) => bindPartEvents(c, i));
+      partDots.forEach((d, i) => bindPartEvents(d, i));
+
+      const alignLink = document.getElementById("alignment-service-link");
+      if (alignLink) {
+        alignLink.addEventListener("click", (e) => {
+          e.preventDefault();
+          const row = document.getElementById("service-alignment");
+          scrollToWithNavOffset(row || document.getElementById("section-services"));
+          if (row) {
+            row.classList.add("is-target-highlight");
+            window.setTimeout(() => row.classList.remove("is-target-highlight"), 1500);
+          }
+        });
+      }
+    }
+
     // 3. Enquiry buttons -> scroll + preselect service
     document.querySelectorAll(".btn-enquire-service").forEach((btn) => {
       btn.addEventListener("click", (e) => {
@@ -1092,9 +1372,9 @@
         if (select && srv) select.value = srv;
         const target = document.getElementById("enquiry-form");
         if (target) {
-          target.scrollIntoView({ behavior: isReduced ? "auto" : "smooth", block: "start" });
+          scrollToWithNavOffset(target);
           const nameInput = document.getElementById("enq-name");
-          if (nameInput) window.setTimeout(() => nameInput.focus(), 350);
+          if (nameInput) window.setTimeout(() => nameInput.focus({ preventScroll: true }), 650);
         }
       });
     });
@@ -1159,7 +1439,10 @@
       });
     }
 
-    // 5. Start grain + canvas loop (desktop & standard motion)
+    // 5. Bind landing page featured product quick-add buttons using shared cart logic
+    bindQuickAddButtons(appEl);
+
+    // 6. Start grain + canvas loop (desktop & standard motion)
     if (!isReduced) {
       startGrain();
       startHomeCanvasLoop();
@@ -1181,6 +1464,7 @@
     slides.forEach((slide, idx) => {
       slide.addEventListener("mouseenter", () => {
         if (window.innerWidth < 768) return;
+        if (Date.now() < Number(accordionEl.dataset.hoverLockUntil || 0)) return;
         clearTimeout(hoverTimer);
         hoverTimer = window.setTimeout(() => openSlide(idx), 80); // 80ms debounce
       });
@@ -1228,8 +1512,10 @@
     const dismantleStage = dismantleWrapper ? dismantleWrapper.querySelector(".sticky-stage") : null;
     const dismantleCanvas = document.getElementById("dismantle-canvas");
     const dismantleProgressFill = document.getElementById("dismantle-progress-fill");
-    const calloutItems = Array.from(document.querySelectorAll(".callout-item"));
+    const calloutItems = Array.from(document.querySelectorAll(".callout-card-btn"));
+    const calloutDots = Array.from(document.querySelectorAll(".callout-dot-btn"));
     const calloutLines = Array.from(document.querySelectorAll(".callout-line"));
+    const alignmentPill = document.getElementById("dismantle-alignment-pill");
 
     const statementEl = document.getElementById("section-statement");
     const statementWords = Array.from(document.querySelectorAll(".statement-word"));
@@ -1243,6 +1529,10 @@
     let forceRedraw = true;
     let lastSeenFrameTick = -1;
     let wasMobileView = window.innerWidth < CFG.frames.mobileBreakpoint;
+    let lastHeroProgress = -1;
+    let lastStProgress = -1;
+    let lastDisProgress = -1;
+    let lastCalloutMask = -1;
 
     const onResize = () => {
       syncFrameResolutionForViewport();
@@ -1263,100 +1553,141 @@
         return;
       }
 
+      const vh = window.innerHeight;
       const isMobileView = window.innerWidth < CFG.frames.mobileBreakpoint;
       const framesUpdated = frameLoadedTick !== lastSeenFrameTick;
       lastSeenFrameTick = frameLoadedTick;
 
-      // 1. Unified Hero Scroll-Scrubbed Canvas (desktop + mobile)
+      // 1. Unified Hero Scroll-Scrubbed Canvas (skip work when far offscreen after first paint)
       if (heroWrapper && heroCanvas) {
-        const heroStageH = heroStage ? heroStage.offsetHeight : window.innerHeight;
-        const denom = Math.max(1, heroWrapper.offsetHeight - heroStageH);
-        const progress = clamp(-heroWrapper.getBoundingClientRect().top / denom, 0, 1);
-        const targetFrame = Math.round(progress * (CFG.frames.hero.count - 1));
-        const lerp = isMobileView ? 0.22 : 0.15;
-        heroCurrent =
-          Math.abs(targetFrame - heroCurrent) < 0.05
-            ? targetFrame
-            : heroCurrent + (targetFrame - heroCurrent) * lerp;
-        const roundedHero = Math.round(heroCurrent);
+        const heroRect = heroWrapper.getBoundingClientRect();
+        const heroNear = forceRedraw || (heroRect.bottom > -120 && heroRect.top < vh + 120);
+        if (heroNear) {
+          const heroStageH = heroStage ? heroStage.offsetHeight : vh;
+          const denom = Math.max(1, heroWrapper.offsetHeight - heroStageH);
+          const progress = clamp(-heroRect.top / denom, 0, 1);
+          const targetFrame = Math.round(progress * (CFG.frames.hero.count - 1));
+          const lerp = isMobileView ? 0.22 : 0.15;
+          heroCurrent =
+            Math.abs(targetFrame - heroCurrent) < 0.05
+              ? targetFrame
+              : heroCurrent + (targetFrame - heroCurrent) * lerp;
+          const roundedHero = Math.round(heroCurrent);
 
-        const needHeroUpgrade = framesUpdated && !heroLastDrawnExact && framePool.heroLoaded[roundedHero];
-        if (roundedHero !== heroLastDrawn || forceRedraw || needHeroUpgrade) {
-          const img = findNearestLoadedImage("hero", roundedHero);
-          if (img) {
-            drawFrameToCanvas(heroCanvas, img);
-            heroLastDrawn = roundedHero;
-            heroLastDrawnExact = Boolean(framePool.heroLoaded[roundedHero]);
+          const needHeroUpgrade = framesUpdated && !heroLastDrawnExact && framePool.heroLoaded[roundedHero];
+          if (roundedHero !== heroLastDrawn || forceRedraw || needHeroUpgrade) {
+            const img = findNearestLoadedImage("hero", roundedHero);
+            if (img) {
+              drawFrameToCanvas(heroCanvas, img);
+              heroLastDrawn = roundedHero;
+              heroLastDrawnExact = Boolean(framePool.heroLoaded[roundedHero]);
+            }
+          }
+
+          if (Math.abs(progress - lastHeroProgress) > 0.0008 || forceRedraw) {
+            lastHeroProgress = progress;
+            if (heroProgressFill) heroProgressFill.style.transform = `scaleX(${progress})`;
+            if (heroScrollHint) heroScrollHint.classList.toggle("is-hidden", progress > 0.04);
+
+            // Fade cleanly to black over final transition into Statement
+            if (heroCurtain) {
+              const fadeStart = CFG.sections.heroFadeOutStart;
+              const fadeAlpha = progress >= fadeStart ? clamp((progress - fadeStart) / (1 - fadeStart), 0, 1) : 0;
+              heroCurtain.style.opacity = String(isMobileView ? fadeAlpha * 0.55 : fadeAlpha * 0.85);
+            }
+
+            // Chapters (desktop + mobile)
+            CFG.sections.heroChapters.forEach((ch, idx) => {
+              const visible = progress >= ch.start && progress <= ch.end;
+              if (heroChapters[idx]) heroChapters[idx].classList.toggle("is-active", visible);
+            });
           }
         }
-
-        if (heroProgressFill) heroProgressFill.style.transform = `scaleX(${progress})`;
-        if (heroScrollHint) heroScrollHint.classList.toggle("is-hidden", progress > 0.04);
-
-        // Fade to solid black over last 5% (gentle on mobile so CTA stays crisp)
-        if (heroCurtain) {
-          const fadeStart = CFG.sections.heroFadeOutStart;
-          const fadeAlpha = progress >= fadeStart ? clamp((progress - fadeStart) / (1 - fadeStart), 0, 1) : 0;
-          heroCurtain.style.opacity = String(isMobileView ? fadeAlpha * 0.65 : fadeAlpha);
-        }
-
-        // Chapters (desktop + mobile)
-        CFG.sections.heroChapters.forEach((ch, idx) => {
-          const visible = progress >= ch.start && progress <= ch.end;
-          if (heroChapters[idx]) heroChapters[idx].classList.toggle("is-active", visible);
-        });
       }
 
-      // 2. Statement word-by-word scroll reveal (15% -> 100%)
+      // 2. Statement SplitText-style progressive word, blur-to-sharp & parallax reveal
       if (statementEl && statementWords.length) {
         const rect = statementEl.getBoundingClientRect();
-        const ramp = isMobileView ? window.innerHeight * 0.45 : window.innerHeight * 0.65;
-        const stProgress = clamp((window.innerHeight * 0.8 - rect.top) / ramp, 0, 1);
-        const litCount = stProgress * statementWords.length;
-        statementWords.forEach((wEl, i) => {
-          const wordAlpha = clamp(0.15 + clamp(litCount - i, 0, 1) * 0.85, 0.15, 1);
-          wEl.style.opacity = wordAlpha.toFixed(2);
-        });
+        if (forceRedraw || (rect.bottom > -120 && rect.top < vh + 120)) {
+          const ramp = isMobileView ? vh * 0.5 : vh * 0.72;
+          const stProgress = clamp((vh * 0.85 - rect.top) / ramp, 0, 1);
+          if (Math.abs(stProgress - lastStProgress) > 0.004 || forceRedraw) {
+            lastStProgress = stProgress;
+            statementEl.style.setProperty("--exp-p", stProgress.toFixed(3));
+            statementEl.classList.toggle("is-story-active", stProgress > 0.14);
+            const litCount = stProgress * (statementWords.length + 0.6);
+            statementWords.forEach((wEl, i) => {
+              const t = clamp(litCount - i, 0, 1);
+              const eased = t * t * (3 - 2 * t);
+              const wordAlpha = 0.12 + eased * 0.88;
+              const liftY = (1 - eased) * 26;
+              const slideX = (1 - eased) * ((i % 2 === 0 ? -10 : 10));
+              const blurPx = (1 - eased) * 5;
+              wEl.style.opacity = wordAlpha.toFixed(2);
+              wEl.style.transform = `translate3d(${slideX.toFixed(1)}px, ${liftY.toFixed(1)}px, 0)`;
+              wEl.style.filter = blurPx > 0.2 ? `blur(${blurPx.toFixed(1)}px)` : "none";
+            });
+          }
+        }
       }
 
       // 3. Unified Wheel Dismantle Scroll-Scrubbed Canvas (desktop + mobile)
       if (dismantleWrapper && dismantleCanvas) {
-        const disStageH = dismantleStage ? dismantleStage.offsetHeight : window.innerHeight;
-        const denom = Math.max(1, dismantleWrapper.offsetHeight - disStageH);
-        const progress = clamp(-dismantleWrapper.getBoundingClientRect().top / denom, 0, 1);
-        const maxIdx = CFG.frames.dismantle.count - 1;
-        const targetFrame = CFG.frames.dismantle.reverse
-          ? maxIdx - Math.round(progress * maxIdx)
-          : Math.round(progress * maxIdx);
+        const disRect = dismantleWrapper.getBoundingClientRect();
+        const disNear = forceRedraw || (disRect.bottom > -120 && disRect.top < vh + 120);
+        if (disNear) {
+          const disStageH = dismantleStage ? dismantleStage.offsetHeight : vh;
+          const denom = Math.max(1, dismantleWrapper.offsetHeight - Math.max(disStageH, vh));
+          const progress = clamp(-disRect.top / denom, 0, 1);
+          const maxIdx = CFG.frames.dismantle.count - 1;
+          const targetFrame = CFG.frames.dismantle.reverse
+            ? maxIdx - Math.round(progress * maxIdx)
+            : Math.round(progress * maxIdx);
 
-        const lerp = isMobileView ? 0.22 : 0.15;
-        dismantleCurrent =
-          Math.abs(targetFrame - dismantleCurrent) < 0.05
-            ? targetFrame
-            : dismantleCurrent + (targetFrame - dismantleCurrent) * lerp;
-        const roundedDis = Math.round(dismantleCurrent);
+          const lerp = isMobileView ? 0.22 : 0.15;
+          dismantleCurrent =
+            Math.abs(targetFrame - dismantleCurrent) < 0.05
+              ? targetFrame
+              : dismantleCurrent + (targetFrame - dismantleCurrent) * lerp;
+          const roundedDis = Math.round(dismantleCurrent);
 
-        const needDisUpgrade = framesUpdated && !dismantleLastDrawnExact && framePool.dismantleLoaded[roundedDis];
-        if (roundedDis !== dismantleLastDrawn || forceRedraw || needDisUpgrade) {
-          const img = findNearestLoadedImage("dismantle", roundedDis);
-          if (img) {
-            drawFrameToCanvas(dismantleCanvas, img);
-            dismantleLastDrawn = roundedDis;
-            dismantleLastDrawnExact = Boolean(framePool.dismantleLoaded[roundedDis]);
+          const needDisUpgrade = framesUpdated && !dismantleLastDrawnExact && framePool.dismantleLoaded[roundedDis];
+          if (roundedDis !== dismantleLastDrawn || forceRedraw || needDisUpgrade) {
+            const img = findNearestLoadedImage("dismantle", roundedDis);
+            if (img) {
+              drawFrameToCanvas(dismantleCanvas, img);
+              dismantleLastDrawn = roundedDis;
+              dismantleLastDrawnExact = Boolean(framePool.dismantleLoaded[roundedDis]);
+            }
+          }
+
+          if (Math.abs(progress - lastDisProgress) > 0.001 || forceRedraw) {
+            lastDisProgress = progress;
+            if (dismantleProgressFill) dismantleProgressFill.style.transform = `scaleX(${progress})`;
+
+            let mask = 0;
+            calloutItems.forEach((item, idx) => {
+              const threshold = Number(item.getAttribute("data-threshold") || (0.2 + idx * 0.1));
+              if (progress >= threshold) mask |= (1 << idx);
+            });
+            const showAlign = progress >= 0.88;
+            const combinedMask = mask | (showAlign ? (1 << 10) : 0);
+
+            if (combinedMask !== lastCalloutMask || forceRedraw) {
+              lastCalloutMask = combinedMask;
+              calloutItems.forEach((item, idx) => {
+                const show = Boolean(mask & (1 << idx));
+                item.classList.toggle("is-visible", show);
+                if (calloutDots[idx]) calloutDots[idx].classList.toggle("is-visible", show);
+                if (calloutLines[idx]) {
+                  calloutLines[idx].style.opacity = show ? "1" : "0";
+                  calloutLines[idx].classList.toggle("is-drawn", show);
+                }
+              });
+              if (alignmentPill) alignmentPill.classList.toggle("is-visible", showAlign);
+            }
           }
         }
-
-        if (dismantleProgressFill) dismantleProgressFill.style.transform = `scaleX(${progress})`;
-
-        // Callouts activate sequentially after 70% progress
-        const calloutStart = CFG.sections.dismantleCalloutsStart;
-        const totalCallouts = calloutItems.length;
-        calloutItems.forEach((item, idx) => {
-          const threshold = calloutStart + idx * ((0.96 - calloutStart) / Math.max(1, totalCallouts));
-          const show = progress >= threshold;
-          item.classList.toggle("is-visible", show);
-          if (calloutLines[idx]) calloutLines[idx].style.opacity = show ? "1" : "0";
-        });
       }
 
       forceRedraw = false;
@@ -1404,23 +1735,62 @@
     `;
   }
 
+  let cartToastTimer = null;
+  function showCartToast(message, isError = false) {
+    let toast = document.getElementById("cart-toast");
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.id = "cart-toast";
+      toast.className = "cart-toast";
+      toast.setAttribute("role", "status");
+      toast.setAttribute("aria-live", "polite");
+      document.body.appendChild(toast);
+    }
+    toast.classList.toggle("is-error", Boolean(isError));
+    toast.innerHTML = `<span class="cart-toast-badge">${isError ? "!" : "&#10003;"}</span><span class="cart-toast-text">${escapeHtml(message)}</span>`;
+    void toast.offsetWidth;
+    toast.classList.add("is-visible");
+    window.clearTimeout(cartToastTimer);
+    cartToastTimer = window.setTimeout(() => {
+      toast.classList.remove("is-visible");
+    }, 2400);
+  }
+
   function bindQuickAddButtons(root = document) {
+    if (!root) return;
     root.querySelectorAll(".btn-quick-add").forEach((btn) => {
+      if (btn.dataset.quickAddBound === "1") return;
+      btn.dataset.quickAddBound = "1";
       btn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (btn.dataset.adding === "1" || btn.disabled) return;
         const id = btn.getAttribute("data-product-id");
+        if (!id) return;
+        const prod = STORE.getProduct(id);
         const res = STORE.addToCart(id, 1);
-        if (!res.ok) return;
+        if (!res.ok) {
+          showCartToast(res.reason || "Unable to add item to cart", true);
+          return;
+        }
+        btn.dataset.adding = "1";
         updateCartBadges();
         triggerCartTruckAnimation();
-        const orig = btn.textContent;
+        const itemLabel = prod ? prod.name : "Item";
+        showCartToast(
+          res.clamped
+            ? `Added to cart (max ${res.maxAllowed} per order): ${itemLabel}`
+            : `Added to cart: ${itemLabel}`
+        );
+        const orig = btn.dataset.origLabel || btn.textContent.trim();
+        btn.dataset.origLabel = orig;
         btn.textContent = "ADDED";
         btn.disabled = true;
         window.setTimeout(() => {
           btn.textContent = orig;
           btn.disabled = false;
-        }, 900);
+          delete btn.dataset.adding;
+        }, 850);
         openCartDrawer();
       });
     });
@@ -1634,15 +2004,17 @@
 
   // ---- Store Route Views ----
   const shopFilterState = { search: "", category: "All", sort: "featured" };
+  const shopReturnState = { visitedShop: false, scrollY: 0, restorePending: false };
 
   function renderShopPage() {
     const categories = ["All", "Audio & electronics", "Car care", "Utility"];
     appEl.innerHTML = `
       <div class="store-page">
         <div class="container">
+          ${renderBackBarHtml("#/")}
           <div class="section-header" style="margin-bottom: 24px;">
             <span class="mono-label orange">SHOP — HUNTERZ ACCESSORIES</span>
-            <h1 class="display-store" data-page-heading tabindex="-1"><span class="accent-word">Shop</span> accessories.</h1>
+            <h1 class="display-store" data-page-heading tabindex="-1"><span class="accent-word">Shop</span> accessories</h1>
           </div>
 
           <div class="shop-controls">
@@ -1714,6 +2086,12 @@
 
       gridMount.innerHTML = `<div class="product-grid">${list.map((p) => renderProductCardHtml(p)).join("")}</div>`;
       bindQuickAddButtons(gridMount);
+      gridMount.querySelectorAll(".product-card-link").forEach((cardLink) => {
+        cardLink.addEventListener("click", () => {
+          shopReturnState.visitedShop = true;
+          shopReturnState.scrollY = window.scrollY;
+        });
+      });
     }
 
     searchInput.addEventListener("input", () => {
@@ -1743,7 +2121,8 @@
       appEl.innerHTML = `
         <div class="store-page">
           <div class="container">
-            <h1 class="display-store" data-page-heading tabindex="-1">Product not <span class="accent-word">found</span>.</h1>
+            ${renderBackBarHtml("#/shop")}
+            <h1 class="display-store" data-page-heading tabindex="-1">Product not <span class="accent-word">found</span></h1>
             <p class="body-copy" style="margin: 16px 0 24px;">This item may have moved or been removed from the catalogue.</p>
             <a href="#/shop" class="btn btn-primary">Back to Shop</a>
           </div>
@@ -1762,13 +2141,21 @@
     appEl.innerHTML = `
       <div class="store-page">
         <div class="container">
-          <nav class="breadcrumb mono-label" aria-label="Breadcrumb">
-            <a href="#/shop">SHOP</a>
-            <span>/</span>
-            <span>${escapeHtml(product.category)}</span>
-            <span>/</span>
-            <span style="color: var(--white);">${escapeHtml(product.brand)}</span>
-          </nav>
+          <div class="pdp-top-nav">
+            <button type="button" id="pdp-back-btn" class="page-back-btn" data-back-btn data-back-fallback="#/shop" aria-label="Go back">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M13 8H3M3 8L7.5 3.5M3 8L7.5 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" />
+              </svg>
+              <span>BACK</span>
+            </button>
+            <nav class="breadcrumb mono-label" aria-label="Breadcrumb">
+              <a href="#/shop">PRODUCTS</a>
+              <span>/</span>
+              <span>${escapeHtml(product.category)}</span>
+              <span>/</span>
+              <span style="color: var(--white);">${escapeHtml(product.brand)}</span>
+            </nav>
+          </div>
 
           <div class="product-detail-grid">
             <div class="bracket-frame">
@@ -1784,18 +2171,18 @@
 
             <div class="product-detail-info">
               <span class="mono-label orange">${escapeHtml(product.brand + " · " + product.category)}</span>
-              <h1 class="display-store" data-page-heading tabindex="-1">${escapeHtml(product.name)}</h1>
+              <h1 class="display-store pdp-title" data-page-heading tabindex="-1">${escapeHtml(product.name)}</h1>
 
-              <div class="price-row">
+              <div class="price-row pdp-price-row">
                 <span class="price-selling" style="font-size: 26px;">${STORE.formatINR(product.pricePaise)}</span>
                 ${product.mrpPaise > product.pricePaise ? `<span class="price-mrp" style="font-size: 16px;">${STORE.formatINR(product.mrpPaise)}</span>` : ""}
                 ${offPct > 0 ? `<span class="price-off-tag">${offPct}% OFF</span>` : ""}
               </div>
-              <span class="mono-label">${outOfStock ? "OUT OF STOCK" : "IN STOCK (" + product.stock + " AVAILABLE) · INCL. 18% GST"}</span>
+              <span class="mono-label pdp-stock-label">${outOfStock ? "OUT OF STOCK" : "IN STOCK (" + product.stock + " AVAILABLE) · INCL. 18% GST"}</span>
 
-              <p class="body-copy">${escapeHtml(product.description)}</p>
+              <p class="body-copy pdp-desc">${escapeHtml(product.description)}</p>
 
-              <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+              <div class="pdp-qty-row">
                 <span class="mono-label">QUANTITY</span>
                 <div class="stepper">
                   <button type="button" id="pdp-qty-dec" aria-label="Decrease quantity" ${outOfStock ? "disabled" : ""}>&minus;</button>
@@ -1813,32 +2200,34 @@
                 </button>
               </div>
 
-              <div class="product-note-box">
-                <span class="mono-label orange">DELIVERY &amp; PICKUP</span>
-                <p class="body-copy">Free delivery above ₹2,000 · Pick up from our Vijayawada store</p>
-              </div>
+              <div class="pdp-notes-grid">
+                <div class="product-note-box">
+                  <span class="mono-label orange">DELIVERY &amp; PICKUP</span>
+                  <p class="body-copy">Free delivery above ₹2,000 · Pick up from our Vijayawada store</p>
+                </div>
 
-              <div class="product-note-box">
-                <span class="mono-label orange">FITMENT HELP</span>
-                <p class="body-copy">
-                  Not sure it fits your car?
-                  <a href="${escapeHtml(whatsappUrl("Hi Hunterz, will " + product.name + " fit my car?"))}" target="_blank" rel="noopener noreferrer" class="text-link-orange">Chat with us on WhatsApp &rarr;</a>
-                </p>
-                ${
-                  product.isAudio
-                    ? `<p class="body-copy">
-                         Installation available at our Vijayawada store.
-                         <a href="#/visit" id="pdp-audio-enq" class="text-link-orange">Book audio installation &rarr;</a>
-                       </p>`
-                    : ""
-                }
+                <div class="product-note-box">
+                  <span class="mono-label orange">FITMENT HELP</span>
+                  <p class="body-copy">
+                    Not sure it fits your car?
+                    <a href="${escapeHtml(whatsappUrl("Hi Hunterz, will " + product.name + " fit my car?"))}" target="_blank" rel="noopener noreferrer" class="text-link-orange">Chat with us on WhatsApp &rarr;</a>
+                  </p>
+                  ${
+                    product.isAudio
+                      ? `<p class="body-copy">
+                           Installation available at our Vijayawada store.
+                           <a href="#/visit" id="pdp-audio-enq" class="text-link-orange">Book audio installation &rarr;</a>
+                         </p>`
+                      : ""
+                  }
+                </div>
               </div>
             </div>
           </div>
 
           <section class="related-section" aria-label="You may also like">
             <span class="mono-label orange">RELATED</span>
-            <h2 class="display-sub" style="margin-top: 8px;">You may also <span class="accent-word">like</span>.</h2>
+            <h2 class="display-sub" style="margin-top: 8px;">You may also <span class="accent-word">like</span></h2>
             <div class="related-grid">
               ${related.map((p) => renderProductCardHtml(p)).join("")}
             </div>
@@ -1875,9 +2264,18 @@
         }
       });
       addBtn.addEventListener("click", () => {
-        STORE.addToCart(product.id, qty);
+        const res = STORE.addToCart(product.id, qty);
+        if (!res.ok) {
+          showCartToast(res.reason || "Unable to add item to cart", true);
+          return;
+        }
         updateCartBadges();
         triggerCartTruckAnimation();
+        showCartToast(
+          res.clamped
+            ? `Added to cart (max ${res.maxAllowed} per order): ${product.name}`
+            : `Added to cart: ${product.name}`
+        );
         openCartDrawer();
       });
       buyBtn.addEventListener("click", () => {
@@ -1908,9 +2306,10 @@
     appEl.innerHTML = `
       <div class="store-page">
         <div class="container">
+          ${renderBackBarHtml("#/shop")}
           <div class="section-header" style="margin-bottom: 24px;">
             <span class="mono-label orange">CART — HUNTERZ STORE</span>
-            <h1 class="display-store" data-page-heading tabindex="-1">Your <span class="accent-word">cart</span>.</h1>
+            <h1 class="display-store" data-page-heading tabindex="-1">Your <span class="accent-word">cart</span></h1>
           </div>
 
           ${bannerMessage ? `<div class="inline-banner is-orange" style="margin-bottom: 20px;">${escapeHtml(bannerMessage)}</div>` : ""}
@@ -1937,15 +2336,16 @@
   }
 
   // ---- Auth Pages (#/login, #/register, #/account) ----
-  function renderAuthShell(titleHtml, formHtml) {
+  function renderAuthShell(titleHtml, formHtml, fallbackHash = "#/") {
     return `
       <div class="store-page">
         <div class="container">
+          ${renderBackBarHtml(fallbackHash)}
           <div class="auth-grid">
             <div class="auth-brand-panel">
               <img src="${escapeHtml(CFG.brand.logoPath)}" alt="Hunterz Car Accessories" class="auth-logo" />
               <span class="mono-label orange">MEMBER GARAGE</span>
-              <h2 class="display-sub">Your garage, <span class="accent-word">online</span>.</h2>
+              <h2 class="display-sub">Your garage, <span class="accent-word">online</span></h2>
               <ul class="auth-bullets">
                 <li>01 · Track orders</li>
                 <li>02 · Save your details</li>
@@ -1970,7 +2370,7 @@
     }
 
     appEl.innerHTML = renderAuthShell(
-      `Sign <span class="accent-word">in</span>.`,
+      `Sign <span class="accent-word">in</span>`,
       `
       <form id="login-form" class="form-stack" novalidate>
         <div class="field">
@@ -2059,7 +2459,7 @@
     }
 
     appEl.innerHTML = renderAuthShell(
-      `Create <span class="accent-word">account</span>.`,
+      `Create <span class="accent-word">account</span>`,
       `
       <form id="register-form" class="form-stack" novalidate>
         <div class="field">
@@ -2114,7 +2514,8 @@
           <a href="#/login" class="text-link-orange">Already have an account? Sign in &rarr;</a>
         </div>
       </form>
-      `
+      `,
+      "#/login"
     );
 
     const nameEl = document.getElementById("reg-name");
@@ -2237,10 +2638,11 @@
     appEl.innerHTML = `
       <div class="store-page">
         <div class="container">
+          ${renderBackBarHtml("#/shop")}
           <div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px; margin-bottom: 32px;">
             <div>
               <span class="mono-label orange">MY ACCOUNT</span>
-              <h1 class="display-store" data-page-heading tabindex="-1">Hello, <span class="accent-word">${escapeHtml(user.name.split(/\s+/)[0])}</span>.</h1>
+              <h1 class="display-store" data-page-heading tabindex="-1">Hello, <span class="accent-word">${escapeHtml(user.name.split(/\s+/)[0])}</span></h1>
             </div>
             <button type="button" id="logout-btn" class="btn btn-ghost">Log out</button>
           </div>
@@ -2317,9 +2719,10 @@
     appEl.innerHTML = `
       <div class="store-page">
         <div class="container">
+          ${renderBackBarHtml("#/cart")}
           <div class="section-header" style="margin-bottom: 20px;">
             <span class="mono-label orange">CHECKOUT — HUNTERZ STORE</span>
-            <h1 class="display-store" data-page-heading tabindex="-1">Secure <span class="accent-word">checkout</span>.</h1>
+            <h1 class="display-store" data-page-heading tabindex="-1">Secure <span class="accent-word">checkout</span></h1>
           </div>
 
           ${
@@ -2993,7 +3396,8 @@
       appEl.innerHTML = `
         <div class="store-page">
           <div class="container">
-            <h1 class="display-store" data-page-heading tabindex="-1">Order not <span class="accent-word">found</span>.</h1>
+            ${renderBackBarHtml("#/shop")}
+            <h1 class="display-store" data-page-heading tabindex="-1">Order not <span class="accent-word">found</span></h1>
             <p class="body-copy" style="margin: 16px 0 24px;">We could not find order ${escapeHtml(orderId)} in this browser.</p>
             <a href="#/shop" class="btn btn-primary">Continue shopping</a>
           </div>
@@ -3008,10 +3412,11 @@
     appEl.innerHTML = `
       <div class="store-page">
         <div class="container">
+          ${renderBackBarHtml("#/shop")}
           <div class="order-card" style="max-width: 820px;">
             <img src="${escapeHtml(CFG.brand.logoPath)}" alt="Hunterz Car Accessories" style="width: 110px; margin-bottom: 18px;" />
             <span class="mono-label orange">ORDER ${escapeHtml(order.status.toUpperCase())}</span>
-            <h1 class="display-store" data-page-heading tabindex="-1" style="margin-top: 8px;">Thank you, <span class="accent-word">${escapeHtml(firstName)}</span>.</h1>
+            <h1 class="display-store" data-page-heading tabindex="-1" style="margin-top: 8px;">Thank you, <span class="accent-word">${escapeHtml(firstName)}</span></h1>
             <p class="mono-label" style="margin-top: 12px; color: var(--white);">ORDER ID: ${escapeHtml(order.id)} · ${new Date(order.createdAt).toLocaleString("en-IN")}</p>
 
             <div class="hairline-list" style="margin-top: 24px;">
@@ -3106,6 +3511,36 @@
     const path = raw.replace(/^#/, "") || "/";
     const parts = path.split("/").filter(Boolean);
 
+    let restoreEntry = null;
+    if (!initialRouteResolved) {
+      initialRouteResolved = true;
+      activeHash = raw;
+    } else {
+      const stHc =
+        window.history.state && typeof window.history.state.hc === "number"
+          ? window.history.state.hc
+          : null;
+      if (stHc !== null && stHc < activeHistoryIdx) {
+        while (navHistoryStack.length > 0 && navHistoryStack[navHistoryStack.length - 1].hc > stHc) {
+          navHistoryStack.pop();
+        }
+        if (navHistoryStack.length > 0 && navHistoryStack[navHistoryStack.length - 1].hc === stHc) {
+          restoreEntry = navHistoryStack.pop();
+        }
+        activeHistoryIdx = stHc;
+      } else if (stHc !== null && stHc > activeHistoryIdx) {
+        navHistoryStack.push({ hash: activeHash, scrollY: lastScrollY, hc: activeHistoryIdx });
+        activeHistoryIdx = stHc;
+      } else {
+        navHistoryStack.push({ hash: activeHash, scrollY: lastScrollY, hc: activeHistoryIdx });
+        activeHistoryIdx = navHistoryStack.length;
+        try {
+          window.history.replaceState({ hc: activeHistoryIdx }, "", window.location.href);
+        } catch {}
+      }
+      activeHash = raw;
+    }
+
     stopHomeEffects();
     closeMobileMenu();
 
@@ -3125,7 +3560,10 @@
       renderHome();
       startFramePreloading(landedOnHome && !preloaderStarted);
 
-      if (parts[0] && homeSectionAlias[parts[0]]) {
+      if (restoreEntry && typeof restoreEntry.scrollY === "number") {
+        const y = restoreEntry.scrollY;
+        window.requestAnimationFrame(() => window.scrollTo(0, y));
+      } else if (parts[0] && homeSectionAlias[parts[0]]) {
         const targetEl = document.getElementById(homeSectionAlias[parts[0]]);
         if (targetEl) {
           window.requestAnimationFrame(() => scrollToWithNavOffset(targetEl));
@@ -3136,10 +3574,14 @@
     } else {
       currentRoute = parts[0];
       preloaderEl.classList.add("is-hidden");
-      window.scrollTo(0, 0);
 
-      if (parts[0] === "shop" || parts[0] === "products") renderShopPage();
-      else if (parts[0] === "product" && parts[1]) renderProductPage(parts[1]);
+      if (!restoreEntry) {
+        window.scrollTo(0, 0);
+      }
+
+      if (parts[0] === "shop" || parts[0] === "products") {
+        renderShopPage();
+      } else if (parts[0] === "product" && parts[1]) renderProductPage(parts[1]);
       else if (parts[0] === "cart") renderCartPage();
       else if (parts[0] === "login") renderLoginPage();
       else if (parts[0] === "register") renderRegisterPage();
@@ -3150,11 +3592,16 @@
         window.location.hash = "#/";
         return;
       }
+
+      if (restoreEntry && typeof restoreEntry.scrollY === "number") {
+        const y = restoreEntry.scrollY;
+        window.requestAnimationFrame(() => window.scrollTo(0, y));
+      }
     }
 
-    // Move keyboard focus to page heading after route render
+    // Move keyboard focus to page heading after route render (unless restoring scroll position)
     const heading = appEl.querySelector("[data-page-heading]");
-    if (heading) {
+    if (heading && !restoreEntry) {
       heading.focus({ preventScroll: true });
     }
     syncNavScrollState();
@@ -3207,6 +3654,24 @@
 
   backToTopBtn.addEventListener("click", () => {
     window.scrollTo({ top: 0, behavior: reducedMotionQuery.matches ? "auto" : "smooth" });
+  });
+
+  const floatingHomeBtn = document.getElementById("floating-home");
+  if (floatingHomeBtn) {
+    floatingHomeBtn.addEventListener("click", (e) => {
+      if (currentRoute === "home" && (window.location.hash === "#/" || !window.location.hash)) {
+        e.preventDefault();
+        window.scrollTo({ top: 0, behavior: reducedMotionQuery.matches ? "auto" : "smooth" });
+      }
+    });
+  }
+
+  // Delegated universal BACK button handler across all inner pages
+  document.addEventListener("click", (e) => {
+    const backBtn = e.target.closest("[data-back-btn]");
+    if (!backBtn) return;
+    e.preventDefault();
+    goBackInRouter(backBtn.getAttribute("data-back-fallback"));
   });
 
   // Same-route smooth scroll for Services/Pricing/Visit links

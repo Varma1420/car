@@ -41,7 +41,7 @@
 
   const landedOnHome = (() => {
     const p = (window.location.hash || "#/").replace(/^#/, "") || "/";
-    return p === "/" || p === "/services" || p === "/pricing" || p === "/visit";
+    return p === "/" || p === "/services" || p === "/pricing" || p === "/about" || p === "/visit";
   })();
 
   let currentRoute = "";
@@ -164,11 +164,11 @@
     if (user) {
       const firstName = user.name.split(/\s+/)[0] || "Account";
       if (navAuthLink) {
-        navAuthLink.textContent = firstName + " · Account";
+        navAuthLink.textContent = firstName.toUpperCase() + " · ACCOUNT";
         navAuthLink.href = "#/account";
       }
       if (mobileMenuAuthLink) {
-        mobileMenuAuthLink.textContent = firstName + " · Account";
+        mobileMenuAuthLink.textContent = firstName.toUpperCase() + " · ACCOUNT";
         mobileMenuAuthLink.href = "#/account";
       }
       if (footerAuthLink) {
@@ -177,11 +177,11 @@
       }
     } else {
       if (navAuthLink) {
-        navAuthLink.textContent = "Login";
+        navAuthLink.textContent = "LOGIN";
         navAuthLink.href = "#/login";
       }
       if (mobileMenuAuthLink) {
-        mobileMenuAuthLink.textContent = "Login / Register";
+        mobileMenuAuthLink.textContent = "LOGIN";
         mobileMenuAuthLink.href = "#/login";
       }
       if (footerAuthLink) {
@@ -195,6 +195,28 @@
     const count = STORE.getCartCount();
     if (navCartCount) navCartCount.textContent = String(count);
     if (mobileMenuCartCount) mobileMenuCartCount.textContent = String(count);
+  }
+
+  let cartAnimTimer = null;
+  function triggerCartTruckAnimation() {
+    if (!navCartBtn || reducedMotionQuery.matches) return;
+    navCartBtn.classList.remove("is-truck-animating");
+    void navCartBtn.offsetWidth;
+    navCartBtn.classList.add("is-truck-animating");
+    clearTimeout(cartAnimTimer);
+    cartAnimTimer = window.setTimeout(() => {
+      navCartBtn.classList.remove("is-truck-animating");
+    }, 820);
+  }
+
+  function scrollToWithNavOffset(el) {
+    if (!el) return;
+    const navH = navEl ? navEl.offsetHeight : 76;
+    const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - navH - 12);
+    window.scrollTo({
+      top,
+      behavior: reducedMotionQuery.matches ? "auto" : "smooth"
+    });
   }
 
   // ---- Preloader & Frame Streaming ----
@@ -560,37 +582,79 @@
           <div id="hero-curtain" class="hero-fade-curtain" aria-hidden="true"></div>
 
           <div class="hero-chapters">
-            <!-- Chapter 1: 0-12% -->
+            <!-- Slide 01/04 — Main Brand Hero (0-12%) -->
             <div class="hero-chapter hero-ch-1 is-active" data-ch="0">
               <div class="hero-accent-block">
-                <h1 class="display-home" data-page-heading tabindex="-1">HUNTERZ</h1>
-                <p class="hero-subtitle">Car Accessories · Vijayawada</p>
+                <h1 class="display-home hero-slide-title" data-page-heading tabindex="-1">
+                  <span class="hero-line">DRIVE BEYOND</span>
+                  <span class="hero-line"><span class="accent-word">ORDINARY</span>.</span>
+                </h1>
+                <p class="hero-subtitle">Premium automotive upgrades. Precision detailing. Protection that makes every drive exceptional.</p>
               </div>
             </div>
 
-            <!-- Chapter 2: 22-40% -->
+            <!-- Slide 02/04 — PPF / Protection (22-40%) -->
             <div class="hero-chapter hero-ch-2" data-ch="1">
-              <div class="hero-accent-block">
-                <h2 class="display-home">Protection that <span class="accent-word">lasts</span>.</h2>
+              <div class="hero-editorial-grid">
+                <div class="hero-accent-block">
+                  <span class="mono-label orange hero-kicker">PAINT PROTECTION FILM</span>
+                  <h2 class="display-home hero-slide-title">KEEP YOUR CAR LOOKING <span class="accent-word">NEW</span>.</h2>
+                  <p class="hero-copy">Your car faces scratches, stone chips, road debris and everyday wear. Paint Protection Film adds an invisible protective layer that helps preserve your vehicle's original finish.</p>
+                </div>
+                <ul class="hero-highlights" aria-label="Paint Protection Film benefits">
+                  <li><span class="hero-hl-dot" aria-hidden="true"></span><span>Helps protect against everyday scratches.</span></li>
+                  <li><span class="hero-hl-dot" aria-hidden="true"></span><span>Preserves the original paint appearance.</span></li>
+                  <li><span class="hero-hl-dot" aria-hidden="true"></span><span>Maintains a premium finish.</span></li>
+                </ul>
               </div>
             </div>
 
-            <!-- Chapter 3: 50-68% -->
+            <!-- Slide 03/04 — Audio / Sound Experience (50-68%) -->
             <div class="hero-chapter hero-ch-3" data-ch="2">
-              <div class="hero-accent-block">
-                <h2 class="display-home">Style that stands <span class="accent-word">out</span>.</h2>
+              <div class="hero-editorial-grid hero-editorial-split">
+                <div class="hero-accent-block">
+                  <span class="mono-label orange hero-kicker">CAR AUDIO EXPERIENCE</span>
+                  <h2 class="display-home hero-slide-title">FEEL EVERY <span class="accent-word">BEAT</span>.</h2>
+                  <p class="hero-copy">Transform every journey into an immersive listening experience with premium automotive audio upgrades.</p>
+                </div>
+                <ul class="hero-highlights" aria-label="Car audio upgrade highlights">
+                  <li><span class="hero-hl-dot" aria-hidden="true"></span><span>Rich and balanced sound.</span></li>
+                  <li><span class="hero-hl-dot" aria-hidden="true"></span><span>Powerful bass experience.</span></li>
+                  <li><span class="hero-hl-dot" aria-hidden="true"></span><span>Premium in-car audio upgrades.</span></li>
+                </ul>
               </div>
             </div>
 
-            <!-- Chapter 4: 80-100% -->
+            <!-- Slide 04/04 — Services & Products CTA + Category Marquee (80-100%) -->
             <div class="hero-chapter hero-ch-4" data-ch="3">
-              <div class="hero-accent-block">
-                <h2 class="display-home">More than <span class="accent-word">accessories</span>.</h2>
+              <div class="hero-ch4-top">
+                <div class="hero-accent-block">
+                  <h2 class="display-home hero-slide-title">MORE THAN <span class="accent-word">ACCESSORIES</span>.</h2>
+                </div>
               </div>
-              <p class="mono-label hero-ch4-tags">PPF · CERAMIC · WHEELS · 4×4 · AUDIO</p>
-              <div class="hero-ch4-actions">
-                <a href="#/services" class="btn btn-primary" data-scroll-target="services" data-cursor="VIEW">Explore our services</a>
-                <a href="#/shop" class="btn btn-ghost" data-cursor="VIEW">Shop accessories</a>
+
+              <div class="hero-ch4-bottom">
+                <div class="hero-marquee" role="region" aria-label="Featured service categories">
+                  <div class="hero-marquee-track">
+                    ${[0, 1]
+                      .map(
+                        (dupIdx) => `
+                      <div class="hero-marquee-group" ${dupIdx === 1 ? 'aria-hidden="true"' : ""}>
+                        <button type="button" class="marquee-cat-btn" data-marquee-cat="ppf" ${dupIdx === 1 ? 'tabindex="-1"' : ""} data-cursor="VIEW"><span class="marquee-dot" aria-hidden="true"></span>PPF</button>
+                        <button type="button" class="marquee-cat-btn" data-marquee-cat="ceramic" ${dupIdx === 1 ? 'tabindex="-1"' : ""} data-cursor="VIEW"><span class="marquee-dot" aria-hidden="true"></span>CERAMIC</button>
+                        <button type="button" class="marquee-cat-btn" data-marquee-cat="4x4" ${dupIdx === 1 ? 'tabindex="-1"' : ""} data-cursor="VIEW"><span class="marquee-dot" aria-hidden="true"></span>4X4</button>
+                        <button type="button" class="marquee-cat-btn" data-marquee-cat="audio" ${dupIdx === 1 ? 'tabindex="-1"' : ""} data-cursor="VIEW"><span class="marquee-dot" aria-hidden="true"></span>AUDIO</button>
+                        <button type="button" class="marquee-cat-btn" data-marquee-cat="wheels" ${dupIdx === 1 ? 'tabindex="-1"' : ""} data-cursor="VIEW"><span class="marquee-dot" aria-hidden="true"></span>WHEELS</button>
+                      </div>`
+                      )
+                      .join("")}
+                  </div>
+                </div>
+
+                <div class="hero-ch4-actions">
+                  <a href="#/services" class="btn btn-primary" data-scroll-target="services" data-cursor="VIEW">EXPLORE OUR SERVICES</a>
+                  <a href="#/shop" class="btn btn-outline-orange" data-cursor="VIEW">VIEW PRODUCTS</a>
+                </div>
               </div>
             </div>
           </div>
@@ -598,14 +662,6 @@
           <div id="hero-scroll-hint" class="hero-scroll-hint">
             <span class="mono-label">SCROLL</span>
             <span class="hero-scroll-line"></span>
-          </div>
-
-          <div class="hero-hud" aria-hidden="true">
-            <div class="hero-hud-chapter">
-              <span class="hero-hud-tick"></span>
-              <span id="hero-hud-num" class="mono-label">01/04</span>
-            </div>
-            <span class="mono-label">${escapeHtml(CFG.contact.cityTag)}</span>
           </div>
 
           <div class="stage-progress-track" aria-hidden="true">
@@ -692,7 +748,7 @@
             .map((srv, idx) => {
               const isOpen = idx === 0;
               return `
-              <div class="service-slide ${isOpen ? "is-open" : ""}"
+              <div id="service-${escapeHtml(srv.id)}" class="service-slide ${isOpen ? "is-open" : ""}"
                    data-index="${idx}"
                    data-service-name="${escapeHtml(srv.name)}"
                    role="button"
@@ -761,7 +817,7 @@
             ${moreServices
               .map(
                 (srv) => `
-              <div class="hairline-row">
+              <div id="service-${escapeHtml(srv.id)}" class="hairline-row">
                 <span class="num-badge">${escapeHtml(srv.num)}</span>
                 <span class="hairline-row-title">${escapeHtml(srv.name)}</span>
                 <span class="hairline-row-desc">${escapeHtml(srv.description)}</span>
@@ -1034,6 +1090,34 @@
       setupServicesAccordion(accordionEl);
     }
 
+    // 2b. Marquee category clickable navigation -> existing services
+    document.querySelectorAll("[data-marquee-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cat = btn.getAttribute("data-marquee-cat");
+        const slideMap = { ppf: 0, ceramic: 1, wheels: 2, "4x4": 3 };
+        if (cat === "audio") {
+          const audioRow = document.getElementById("service-audio");
+          scrollToWithNavOffset(audioRow || document.getElementById("section-services"));
+          if (audioRow) {
+            audioRow.classList.add("is-target-highlight");
+            window.setTimeout(() => audioRow.classList.remove("is-target-highlight"), 1400);
+          }
+          return;
+        }
+        const idx = slideMap[cat];
+        const acc = document.getElementById("services-accordion");
+        if (acc && typeof idx === "number") {
+          const slides = acc.querySelectorAll(".service-slide");
+          slides.forEach((s, i) => {
+            const active = i === idx;
+            s.classList.toggle("is-open", active);
+            s.setAttribute("aria-expanded", active ? "true" : "false");
+          });
+          scrollToWithNavOffset(acc);
+        }
+      });
+    });
+
     // 3. Enquiry buttons -> scroll + preselect service
     document.querySelectorAll(".btn-enquire-service").forEach((btn) => {
       btn.addEventListener("click", (e) => {
@@ -1171,7 +1255,6 @@
     const heroStage = heroWrapper ? heroWrapper.querySelector(".sticky-stage") : null;
     const heroCanvas = document.getElementById("hero-canvas");
     const heroProgressFill = document.getElementById("hero-progress-fill");
-    const heroHudNum = document.getElementById("hero-hud-num");
     const heroScrollHint = document.getElementById("hero-scroll-hint");
     const heroCurtain = document.getElementById("hero-curtain");
     const heroChapters = Array.from(document.querySelectorAll(".hero-chapter"));
@@ -1250,32 +1333,20 @@
         }
 
         if (heroProgressFill) heroProgressFill.style.transform = `scaleX(${progress})`;
+        if (heroScrollHint) heroScrollHint.classList.toggle("is-hidden", progress > 0.04);
 
-        if (isMobileView) {
-          if (heroCurtain) heroCurtain.style.opacity = "0";
-          if (heroHudNum) {
-            const chIdx = Math.min(3, Math.floor(progress * 4));
-            heroHudNum.textContent = String(chIdx + 1).padStart(2, "0") + "/04";
-          }
-        } else {
-          if (heroScrollHint) heroScrollHint.classList.toggle("is-hidden", progress > 0.04);
-
-          // Fade to solid black over last 5%
-          if (heroCurtain) {
-            const fadeStart = CFG.sections.heroFadeOutStart;
-            const fadeAlpha = progress >= fadeStart ? clamp((progress - fadeStart) / (1 - fadeStart), 0, 1) : 0;
-            heroCurtain.style.opacity = String(fadeAlpha);
-          }
-
-          // Chapters + HUD
-          let activeIdx = 0;
-          CFG.sections.heroChapters.forEach((ch, idx) => {
-            const visible = progress >= ch.start && progress <= ch.end;
-            if (heroChapters[idx]) heroChapters[idx].classList.toggle("is-active", visible);
-            if (progress >= ch.start) activeIdx = idx;
-          });
-          if (heroHudNum) heroHudNum.textContent = String(activeIdx + 1).padStart(2, "0") + "/04";
+        // Fade to solid black over last 5% (gentle on mobile so CTA stays crisp)
+        if (heroCurtain) {
+          const fadeStart = CFG.sections.heroFadeOutStart;
+          const fadeAlpha = progress >= fadeStart ? clamp((progress - fadeStart) / (1 - fadeStart), 0, 1) : 0;
+          heroCurtain.style.opacity = String(isMobileView ? fadeAlpha * 0.65 : fadeAlpha);
         }
+
+        // Chapters (desktop + mobile)
+        CFG.sections.heroChapters.forEach((ch, idx) => {
+          const visible = progress >= ch.start && progress <= ch.end;
+          if (heroChapters[idx]) heroChapters[idx].classList.toggle("is-active", visible);
+        });
       }
 
       // 2. Statement word-by-word scroll reveal (15% -> 100%)
@@ -1384,6 +1455,7 @@
         const res = STORE.addToCart(id, 1);
         if (!res.ok) return;
         updateCartBadges();
+        triggerCartTruckAnimation();
         const orig = btn.textContent;
         btn.textContent = "ADDED";
         btn.disabled = true;
@@ -1847,11 +1919,13 @@
       addBtn.addEventListener("click", () => {
         STORE.addToCart(product.id, qty);
         updateCartBadges();
+        triggerCartTruckAnimation();
         openCartDrawer();
       });
       buyBtn.addEventListener("click", () => {
         STORE.addToCart(product.id, qty);
         updateCartBadges();
+        triggerCartTruckAnimation();
         window.location.hash = "#/checkout";
       });
       syncQtyUI();
@@ -3080,6 +3154,7 @@
     const homeSectionAlias = {
       services: "section-services",
       pricing: "section-pricing",
+      about: "section-statement",
       visit: "section-visit"
     };
 
@@ -3095,9 +3170,7 @@
       if (parts[0] && homeSectionAlias[parts[0]]) {
         const targetEl = document.getElementById(homeSectionAlias[parts[0]]);
         if (targetEl) {
-          window.requestAnimationFrame(() => {
-            targetEl.scrollIntoView({ behavior: reducedMotionQuery.matches ? "auto" : "smooth", block: "start" });
-          });
+          window.requestAnimationFrame(() => scrollToWithNavOffset(targetEl));
         }
       } else {
         window.scrollTo(0, 0);
@@ -3107,7 +3180,7 @@
       preloaderEl.classList.add("is-hidden");
       window.scrollTo(0, 0);
 
-      if (parts[0] === "shop") renderShopPage();
+      if (parts[0] === "shop" || parts[0] === "products") renderShopPage();
       else if (parts[0] === "product" && parts[1]) renderProductPage(parts[1]);
       else if (parts[0] === "cart") renderCartPage();
       else if (parts[0] === "login") renderLoginPage();
@@ -3133,18 +3206,12 @@
   function syncNavScrollState() {
     const y = window.scrollY;
     if (currentRoute === "home") {
-      const heroEl = document.getElementById("section-hero");
-      const heroThreshold = heroEl ? heroEl.offsetHeight * 0.85 : 500;
-      navEl.classList.toggle("is-solid", y > 40 && y > heroThreshold ? true : y > 120);
+      navEl.classList.toggle("is-scrolled", y > 24);
     } else {
       navEl.classList.add("is-solid");
+      navEl.classList.add("is-scrolled");
     }
-
-    if (y > 90 && y > lastScrollY + 4) {
-      navEl.classList.add("is-hidden");
-    } else if (y < lastScrollY - 4 || y <= 90) {
-      navEl.classList.remove("is-hidden");
-    }
+    navEl.classList.remove("is-hidden");
     lastScrollY = y;
 
     if (backToTopBtn) {
@@ -3174,6 +3241,11 @@
   cartBackdrop.addEventListener("click", closeCartDrawer);
   navMenuBtn.addEventListener("click", openMobileMenu);
   mobileMenuClose.addEventListener("click", closeMobileMenu);
+  if (mobileMenu) {
+    mobileMenu.addEventListener("click", (e) => {
+      if (e.target.closest("a")) closeMobileMenu();
+    });
+  }
 
   backToTopBtn.addEventListener("click", () => {
     window.scrollTo({ top: 0, behavior: reducedMotionQuery.matches ? "auto" : "smooth" });
@@ -3187,6 +3259,7 @@
     const idMap = {
       services: "section-services",
       pricing: "section-pricing",
+      about: "section-statement",
       visit: "section-visit",
       "enquiry-form": "enquiry-form"
     };
@@ -3195,7 +3268,7 @@
       e.preventDefault();
       closeMobileMenu();
       const el = document.getElementById(targetId);
-      if (el) el.scrollIntoView({ behavior: reducedMotionQuery.matches ? "auto" : "smooth", block: "start" });
+      if (el) scrollToWithNavOffset(el);
     }
   });
 

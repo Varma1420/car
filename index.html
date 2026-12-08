@@ -40,20 +40,35 @@
     <div class="nav-inner">
       <a href="#/" class="nav-brand" data-cursor="VIEW" aria-label="Hunterz Car Accessories Home">
         <img src="assets/logo/logo.png" alt="Hunterz Car Accessories" class="nav-logo" />
-        <span class="nav-brand-text">HUNTERZ</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary navigation">
-        <a href="#/services" class="nav-link" data-scroll-target="services" data-cursor="VIEW">Services</a>
-        <a href="#/shop" class="nav-link" data-cursor="VIEW">Shop</a>
-        <a href="#/pricing" class="nav-link" data-scroll-target="pricing" data-cursor="VIEW">Pricing</a>
-        <a href="#/visit" class="nav-link" data-scroll-target="visit" data-cursor="VIEW">Visit</a>
+        <a href="#/services" class="nav-link" data-scroll-target="services" data-cursor="VIEW">SERVICES</a>
+        <a href="#/shop" class="nav-link" data-cursor="VIEW">PRODUCTS</a>
+        <a href="#/pricing" class="nav-link" data-scroll-target="pricing" data-cursor="VIEW">PRICING</a>
+        <a href="#/about" class="nav-link" data-scroll-target="about" data-cursor="VIEW">ABOUT US</a>
       </nav>
 
       <div class="nav-actions">
-        <a href="#/visit" id="nav-book-btn" class="btn btn-primary btn-sm nav-book-btn" data-scroll-target="enquiry-form" data-cursor="BOOK">Book an Appointment</a>
-        <a href="#/login" id="nav-auth-link" class="nav-link nav-auth-link" data-cursor="VIEW">Login</a>
+        <a href="#/visit" id="nav-book-btn" class="btn btn-primary btn-sm nav-book-btn" data-scroll-target="enquiry-form" data-cursor="BOOK">BOOK APPOINTMENT</a>
+        <a href="#/login" id="nav-auth-link" class="nav-link nav-auth-link" data-cursor="VIEW">LOGIN</a>
         <button type="button" id="nav-cart-btn" class="nav-cart-btn" aria-label="Open cart" data-cursor="VIEW">
+          <span class="cart-icon-bay" aria-hidden="true">
+            <span class="cart-truck-anim" id="cart-truck-anim">
+              <svg width="20" height="14" viewBox="0 0 24 16" fill="none">
+                <path d="M1 3H15V11H1V3Z" stroke="currentColor" stroke-width="1.5" />
+                <path d="M15 5H20L23 8.5V11H15V5Z" stroke="currentColor" stroke-width="1.5" />
+                <circle cx="6" cy="12.5" r="2" fill="#0A0A0A" stroke="#CC5500" stroke-width="1.5" />
+                <circle cx="19" cy="12.5" r="2" fill="#0A0A0A" stroke="#CC5500" stroke-width="1.5" />
+              </svg>
+            </span>
+            <svg class="cart-pickup-static" width="20" height="14" viewBox="0 0 24 16" fill="none">
+              <path d="M1 3H15V11H1V3Z" stroke="currentColor" stroke-width="1.5" />
+              <path d="M15 5H20L23 8.5V11H15V5Z" stroke="currentColor" stroke-width="1.5" />
+              <circle cx="6" cy="12.5" r="2" fill="#0A0A0A" stroke="#CC5500" stroke-width="1.5" />
+              <circle cx="19" cy="12.5" r="2" fill="#0A0A0A" stroke="#CC5500" stroke-width="1.5" />
+            </svg>
+          </span>
           <span class="nav-cart-text">CART</span>
           <span id="nav-cart-count" class="cart-badge">0</span>
         </button>
@@ -67,18 +82,24 @@
   <!-- Mobile Full-Screen Menu -->
   <div id="mobile-menu" class="mobile-menu" role="dialog" aria-modal="true" aria-label="Site menu" hidden>
     <div class="mobile-menu-header">
-      <img src="assets/logo/logo.png" alt="Hunterz Car Accessories" class="nav-logo" />
+      <a href="#/" class="mobile-menu-brand" aria-label="Hunterz Car Accessories Home">
+        <img src="assets/logo/logo.png" alt="Hunterz Car Accessories" class="nav-logo" />
+      </a>
       <button type="button" id="mobile-menu-close" class="btn btn-ghost btn-sm" aria-label="Close menu">CLOSE</button>
     </div>
     <nav class="mobile-menu-links" aria-label="Mobile navigation">
-      <a href="#/" class="mobile-menu-link">Home</a>
-      <a href="#/services" class="mobile-menu-link" data-scroll-target="services">Services</a>
-      <a href="#/shop" class="mobile-menu-link">Shop Accessories</a>
-      <a href="#/pricing" class="mobile-menu-link" data-scroll-target="pricing">Pricing</a>
-      <a href="#/visit" class="mobile-menu-link" data-scroll-target="visit">Visit &amp; Book</a>
-      <a href="#/cart" class="mobile-menu-link">Cart (<span id="mobile-menu-cart-count">0</span>)</a>
-      <a href="#/login" id="mobile-menu-auth-link" class="mobile-menu-link">Login / Register</a>
+      <a href="#/services" class="mobile-menu-link" data-scroll-target="services">SERVICES</a>
+      <a href="#/shop" class="mobile-menu-link">PRODUCTS</a>
+      <a href="#/pricing" class="mobile-menu-link" data-scroll-target="pricing">PRICING</a>
+      <a href="#/about" class="mobile-menu-link" data-scroll-target="about">ABOUT US</a>
     </nav>
+    <div class="mobile-menu-actions" aria-label="Account and booking actions">
+      <a href="#/visit" class="btn btn-primary btn-sm mobile-book-btn" data-scroll-target="enquiry-form">BOOK APPOINTMENT</a>
+      <div class="mobile-menu-secondary">
+        <a href="#/login" id="mobile-menu-auth-link" class="btn btn-outline btn-sm">LOGIN</a>
+        <a href="#/cart" class="btn btn-outline btn-sm">CART (<span id="mobile-menu-cart-count">0</span>)</a>
+      </div>
+    </div>
     <div class="mobile-menu-footer">
       <p class="mono-label orange">VIJAYAWADA · ANDHRA PRADESH</p>
       <p class="mobile-menu-addr" id="mobile-menu-addr"></p>

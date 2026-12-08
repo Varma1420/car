@@ -73,6 +73,15 @@
       .replace(/'/g, "&#39;");
   }
 
+  /** Price rendered as a glossy chip; enquiry / not-applicable values get their own state. */
+  function priceChipHtml(value) {
+    const text = String(value == null ? "" : value);
+    let cls = "price-chip";
+    if (/not applicable/i.test(text)) cls += " is-dash";
+    else if (/enquiry/i.test(text)) cls += " is-muted";
+    return `<span class="${cls}">${escapeHtml(text)}</span>`;
+  }
+
   function clamp(v, min, max) {
     return Math.max(min, Math.min(max, v));
   }
@@ -807,28 +816,32 @@
           </div>
 
           <div class="pricing-table-wrap">
-            <table class="pricing-table">
-              <thead>
-                <tr>
-                  <th scope="col">Service</th>
-                  <th scope="col">Hatchback / Sedan</th>
-                  <th scope="col">SUV / Pickup</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${CFG.pricing
-                  .map(
-                    (row) => `
+            <div class="pricing-panel">
+              <table class="pricing-table">
+                <thead>
                   <tr>
-                    <td>${escapeHtml(row.service)}</td>
-                    <td class="price-cell">${escapeHtml(row.hatchSedan)}</td>
-                    <td class="price-cell">${escapeHtml(row.suvPickup)}</td>
+                    <th scope="col" class="pricing-col-num">No.</th>
+                    <th scope="col">Service</th>
+                    <th scope="col" class="pricing-col-price">Hatchback / Sedan</th>
+                    <th scope="col" class="pricing-col-price">SUV / Pickup</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${CFG.pricing
+                    .map(
+                      (row, i) => `
+                  <tr>
+                    <td class="pricing-idx">${String(i + 1).padStart(2, "0")}</td>
+                    <td class="pricing-service">${escapeHtml(row.service)}</td>
+                    <td class="price-cell">${priceChipHtml(row.hatchSedan)}</td>
+                    <td class="price-cell">${priceChipHtml(row.suvPickup)}</td>
                   </tr>
                 `
-                  )
-                  .join("")}
-              </tbody>
-            </table>
+                    )
+                    .join("")}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <p class="mono-label pricing-footnote">FINAL PRICE DEPENDS ON VEHICLE MODEL AND OPTIONS.</p>

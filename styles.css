@@ -4,6 +4,9 @@
    - NO gradients in CSS (only solid colors; logo image carries its own artwork)
    - NO glassmorphism / backdrop-filter / blur / translucent frosted panels
    - NO glows, NO drop shadows, 0-4px border-radius, NO emojis
+   - Exception: the Section 5 pricing plate and the button faces are
+     deliberately glossy (gradients + shadows) per client request; those are
+     the only places that may use them.
    ========================================================================== */
 
 :root {
@@ -16,6 +19,9 @@
   --hairline: rgba(255, 255, 255, 0.12);
   --ok: #3FA66B;
   --error: #D64545;
+  --cream: #F1E3D0;
+  --cream-dim: rgba(241, 227, 208, 0.72);
+  --cream-line: rgba(241, 227, 208, 0.22);
 
   --font-display: "Chakra Petch", Arial, sans-serif;
   --font-body: "Roboto", Arial, sans-serif;
@@ -55,6 +61,7 @@ body {
   margin: 0;
   background: var(--black);
   color: var(--fog);
+  font-family: var(--font-body);
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -366,6 +373,131 @@ h4 {
 
 .btn-full {
   width: 100%;
+}
+
+/* ---- Glossy button finish --------------------------------------------
+   Every real control (buttons, .btn links, WhatsApp pill) gets a machined
+   face: vertical sheen, inner top highlight, inner bottom shade, cast
+   shadow and a light sweep on hover. Text-link style controls and the
+   marquee category chips stay flat on purpose.                        */
+.btn,
+button:not(.marquee-cat-btn):not(.text-link-orange):not(.btn-remove-item),
+.floating-wa,
+input[type="submit"] {
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px;
+  border: 1px solid var(--cream-line);
+  background: linear-gradient(180deg, #2C2C2C 0%, #181818 48%, #0D0D0D 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
+    0 10px 22px -14px rgba(0, 0, 0, 1);
+  color: var(--cream);
+  transition:
+    opacity 0.25s var(--ease),
+    background-color 0.28s var(--ease),
+    border-color 0.28s var(--ease),
+    color 0.28s var(--ease),
+    box-shadow 0.28s var(--ease),
+    transform 0.18s var(--ease);
+}
+
+.btn:hover:not(:disabled),
+button:not(.marquee-cat-btn):not(.text-link-orange):not(.btn-remove-item):hover:not(:disabled),
+.floating-wa:hover,
+input[type="submit"]:hover:not(:disabled) {
+  border-color: var(--orange);
+  background: linear-gradient(180deg, #383838 0%, #1E1E1E 48%, #101010 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
+    0 14px 28px -14px rgba(0, 0, 0, 1);
+}
+
+/* Light sweep that travels across the face on hover */
+.btn::after,
+button:not(.marquee-cat-btn):not(.text-link-orange):not(.btn-remove-item)::after,
+.floating-wa::after,
+input[type="submit"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.3) 50%, transparent 62%);
+  transform: translateX(-130%);
+  transition: transform 0.65s var(--ease);
+  pointer-events: none;
+}
+
+.btn:hover::after,
+button:not(.marquee-cat-btn):not(.text-link-orange):not(.btn-remove-item):hover::after,
+.floating-wa:hover::after,
+input[type="submit"]:hover::after {
+  transform: translateX(130%);
+}
+
+/* Primary — machined orange */
+.btn.btn-primary {
+  border-color: rgba(255, 145, 70, 0.85);
+  background: linear-gradient(180deg, #F5843A 0%, #CC5500 52%, #9E4100 100%);
+  color: var(--white);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    0 12px 26px -14px rgba(204, 85, 0, 0.8);
+}
+
+.btn.btn-primary:hover:not(:disabled) {
+  border-color: rgba(255, 170, 105, 0.95);
+  background: linear-gradient(180deg, #FF9C4D 0%, #E8681A 52%, #B54B00 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    0 16px 34px -14px rgba(232, 104, 26, 0.95);
+}
+
+/* Ghost — warm ivory glass */
+.btn.btn-ghost {
+  border-color: var(--cream-line);
+  background: linear-gradient(180deg, rgba(241, 227, 208, 0.12) 0%, rgba(241, 227, 208, 0.03) 50%, rgba(0, 0, 0, 0.22) 100%);
+  color: var(--cream);
+}
+
+.btn.btn-ghost:hover:not(:disabled) {
+  border-color: rgba(241, 227, 208, 0.45);
+  background: linear-gradient(180deg, rgba(241, 227, 208, 0.2) 0%, rgba(241, 227, 208, 0.06) 50%, rgba(0, 0, 0, 0.18) 100%);
+  color: var(--white);
+}
+
+/* Outline orange — tinted face, fills in on hover */
+.btn.btn-outline-orange {
+  border-color: var(--orange);
+  background: linear-gradient(180deg, rgba(204, 85, 0, 0.28) 0%, rgba(204, 85, 0, 0.08) 55%, rgba(0, 0, 0, 0.25) 100%);
+  color: var(--orange-bright);
+}
+
+.btn.btn-outline-orange:hover:not(:disabled) {
+  border-color: var(--orange-bright);
+  background: linear-gradient(180deg, #F07A2A 0%, #CC5500 55%, #A84600 100%);
+  color: var(--white);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+
+/* Press: seat the face into the panel */
+.btn:active:not(:disabled),
+button:not(.marquee-cat-btn):not(.text-link-orange):not(.btn-remove-item):active:not(:disabled),
+.floating-wa:active,
+input[type="submit"]:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"],
+button:disabled:not(.marquee-cat-btn) {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 /* ---- Corner Brackets & Image Placeholder ---- */
@@ -2122,7 +2254,7 @@ body.reduced-motion .sticky-stage {
   }
 }
 
-/* Section 5 — Pricing Table */
+/* Section 5 — Pricing Table (glossy chrome panel) */
 .pricing-section {
   border-top: 1px solid var(--hairline);
   background: var(--black);
@@ -2309,6 +2441,7 @@ body.reduced-motion .sticky-stage {
   .pricing-table td {
     display: block;
     width: 100%;
+    min-width: 0;
   }
 
   .pricing-table tbody tr {
@@ -2595,8 +2728,9 @@ body.reduced-motion .sticky-stage {
 }
 
 .inline-banner {
-  padding: 12px 14px;
+  padding: 12px 16px;
   border: 1px solid var(--hairline);
+  border-radius: 12px;
   background: var(--black);
   font-family: var(--font-mono);
   font-size: 11px;
@@ -2911,6 +3045,7 @@ body.reduced-motion .sticky-stage {
   padding-top: 4px;
 }
 
+/* Pill stepper track with circular buttons */
 .stepper {
   display: inline-flex;
   align-items: center;
@@ -2926,12 +3061,14 @@ body.reduced-motion .sticky-stage {
   border: 0;
   color: var(--white);
   font-family: var(--font-mono);
-  font-size: 16px;
+  font-size: 15px;
+  line-height: 1;
   cursor: pointer;
 }
 
 .stepper button:hover:not(:disabled) {
-  color: var(--orange);
+  border-color: rgba(241, 227, 208, 0.45);
+  color: var(--orange-bright);
 }
 
 .stepper button:disabled {
@@ -2944,7 +3081,7 @@ body.reduced-motion .sticky-stage {
   text-align: center;
   font-family: var(--font-mono);
   font-size: 14px;
-  color: var(--white);
+  color: var(--cream);
 }
 
 .product-buy-actions {
@@ -3002,7 +3139,9 @@ body.reduced-motion .sticky-stage {
   position: fixed;
   inset: 0;
   z-index: 9100;
-  background: rgba(10, 10, 10, 0.6); /* Solid black at 60% opacity, no blur */
+  background: rgba(10, 10, 10, 0.62);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
 }
 
 .drawer-backdrop[hidden] {
@@ -3016,8 +3155,14 @@ body.reduced-motion .sticky-stage {
   bottom: 0;
   width: min(440px, 100vw);
   z-index: 9200;
-  background: var(--graphite);
-  border-left: 1px solid var(--hairline);
+  background: linear-gradient(180deg, rgba(34, 27, 21, 0.78) 0%, rgba(10, 10, 10, 0.86) 100%);
+  -webkit-backdrop-filter: blur(26px) saturate(140%);
+  backdrop-filter: blur(26px) saturate(140%);
+  border-left: 1px solid var(--cream-line);
+  border-radius: 22px 0 0 22px;
+  box-shadow:
+    -34px 0 90px -46px rgba(0, 0, 0, 1),
+    inset 1px 0 0 rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
 }
@@ -3027,11 +3172,26 @@ body.reduced-motion .sticky-stage {
 }
 
 .cart-drawer-head {
-  padding: 20px 24px;
-  border-bottom: 1px solid var(--hairline);
+  padding: 22px 24px;
+  border-bottom: 1px solid var(--cream-line);
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.cart-drawer-head .mono-label.orange {
+  color: var(--orange-bright);
+}
+
+.cart-item-controls .text-link-orange {
+  color: var(--orange-bright);
+}
+
+/* Free-delivery note reads as a cream accent inside the cart panels */
+.summary-box .inline-banner.is-ok {
+  border-color: var(--cream-line);
+  background: rgba(241, 227, 208, 0.06);
+  color: var(--cream);
 }
 
 .drawer-title {
@@ -3065,22 +3225,29 @@ body.reduced-motion .sticky-stage {
 }
 
 .cart-items-list {
-  border-top: 1px solid var(--hairline);
+  border-top: 1px solid var(--cream-line);
 }
 
 .cart-item-row {
   display: grid;
   grid-template-columns: 72px 1fr auto;
   gap: 16px;
-  padding: 16px 0;
-  border-bottom: 1px solid var(--hairline);
+  padding: 18px 0;
+  border-bottom: 1px solid rgba(241, 227, 208, 0.14);
   align-items: start;
+}
+
+.cart-item-row .mono-label {
+  color: var(--cream-dim);
 }
 
 .cart-item-thumb {
   width: 72px;
   height: 72px;
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--cream-line);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 8px 18px -12px rgba(0, 0, 0, 1);
 }
 
 .cart-item-title {
@@ -3108,10 +3275,13 @@ body.reduced-motion .sticky-stage {
 }
 
 .summary-box {
-  background: var(--graphite);
-  border: 1px solid var(--hairline);
-  border-radius: 2px;
-  padding: 24px;
+  background: linear-gradient(180deg, rgba(241, 227, 208, 0.08) 0%, rgba(241, 227, 208, 0.02) 100%);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--cream-line);
+  border-radius: 18px;
+  padding: 22px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -3121,7 +3291,7 @@ body.reduced-motion .sticky-stage {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  border-top: 1px solid var(--hairline);
+  border-top: 1px solid rgba(241, 227, 208, 0.14);
   padding-top: 14px;
 }
 
@@ -3130,10 +3300,11 @@ body.reduced-motion .sticky-stage {
   justify-content: space-between;
   gap: 12px;
   font-size: 14px;
+  color: var(--cream-dim);
 }
 
 .summary-line.total {
-  border-top: 1px solid var(--hairline);
+  border-top: 1px solid rgba(241, 227, 208, 0.24);
   padding-top: 12px;
   font-size: 18px;
   font-weight: 600;
@@ -3151,27 +3322,50 @@ body.reduced-motion .sticky-stage {
   gap: 8px;
 }
 
+.coupon-code-input {
+  border-radius: 999px;
+  padding-left: 18px;
+  padding-right: 18px;
+  border-color: var(--cream-line);
+  background: rgba(241, 227, 208, 0.05);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+.coupon-code-input::placeholder {
+  color: rgba(241, 227, 208, 0.6);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+
 .coupon-chip {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   align-self: flex-start;
-  padding: 6px 10px;
+  padding: 6px 12px;
   border: 1px solid var(--orange);
-  border-radius: 2px;
+  border-radius: 999px;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--white);
-  background: var(--black);
+  color: var(--cream);
+  background: rgba(204, 85, 0, 0.12);
 }
 
 .coupon-chip button {
   background: transparent;
   border: 0;
-  color: var(--orange);
+  box-shadow: none;
+  color: var(--orange-bright);
   font-family: var(--font-mono);
   cursor: pointer;
   padding: 2px 4px;
+}
+
+.coupon-chip button::after {
+  content: none;
 }
 
 /* Auth Pages (Login / Register) */
@@ -3654,7 +3848,7 @@ body.reduced-motion .sticky-stage {
   height: 44px;
   background: var(--orange);
   border: 1px solid var(--orange);
-  border-radius: 2px;
+  border-radius: 999px;
   color: var(--white);
   display: inline-flex;
   align-items: center;

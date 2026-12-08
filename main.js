@@ -87,6 +87,15 @@
       .replace(/'/g, "&#39;");
   }
 
+  /** Price rendered as a glossy chip; enquiry / not-applicable values get their own state. */
+  function priceChipHtml(value) {
+    const text = String(value == null ? "" : value);
+    let cls = "price-chip";
+    if (/not applicable/i.test(text)) cls += " is-dash";
+    else if (/enquiry/i.test(text)) cls += " is-muted";
+    return `<span class="${cls}">${escapeHtml(text)}</span>`;
+  }
+
   function clamp(v, min, max) {
     return Math.max(min, Math.min(max, v));
   }

@@ -17,8 +17,8 @@
   --ok: #3FA66B;
   --error: #D64545;
 
-  --font-display: "Outfit", Arial, sans-serif;
-  --font-body: "Inter", Arial, sans-serif;
+  --font-display: "Chakra Petch", Arial, sans-serif;
+  --font-body: "Roboto", Arial, sans-serif;
   --font-mono: "JetBrains Mono", monospace;
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -62,7 +62,11 @@ body {
 
 html:has(body.has-fine-cursor),
 body.has-fine-cursor {
-  cursor: url("assets/images/cursor-car.png") 4 14, auto;
+  cursor: url("assets/images/cursor-car.png") 4 21, auto;
+  cursor: image-set(
+    url("assets/images/cursor-car.png") 1x,
+    url("assets/images/cursor-car-2x.png") 2x
+  ) 4 21, auto;
 }
 
 body.has-fine-cursor a,
@@ -83,7 +87,11 @@ body.has-fine-cursor input[type="submit"],
 body.has-fine-cursor input[type="button"],
 body.has-fine-cursor input[type="checkbox"],
 body.has-fine-cursor input[type="radio"] {
-  cursor: url("assets/images/cursor-car-hover.png") 4 14, pointer;
+  cursor: url("assets/images/cursor-car-hover.png") 4 22, pointer;
+  cursor: image-set(
+    url("assets/images/cursor-car-hover.png") 1x,
+    url("assets/images/cursor-car-hover-2x.png") 2x
+  ) 4 22, pointer;
 }
 
 body.has-fine-cursor input[type="text"],
@@ -150,10 +158,18 @@ textarea {
 }
 
 /* ---- Typography Helpers ---- */
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
 .display-home {
   margin: 0;
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: -0.01em;
   line-height: 1;
@@ -1409,7 +1425,7 @@ body.reduced-motion .sticky-stage {
 .statement-headline {
   margin: 0;
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: -0.015em;
   line-height: 1.04;
@@ -2113,45 +2129,228 @@ body.reduced-motion .sticky-stage {
 }
 
 .pricing-table-wrap {
+  position: relative;
   width: 100%;
-  overflow-x: auto;
+  border-radius: 6px;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(23, 23, 27, 0.98) 0%, rgba(12, 12, 14, 0.99) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 1px solid rgba(232, 104, 26, 0.72);
+  box-shadow:
+    0 24px 56px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.pricing-table-wrap::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 112px;
+  background: radial-gradient(75% 90% at 50% 0%, rgba(204, 85, 0, 0.22), transparent 72%);
+  pointer-events: none;
+  z-index: 0;
 }
 
 .pricing-table {
+  position: relative;
+  z-index: 1;
   width: 100%;
   border-collapse: collapse;
   text-align: left;
 }
 
+.pricing-table thead tr {
+  background: linear-gradient(
+    180deg,
+    rgba(204, 85, 0, 0.30) 0%,
+    rgba(204, 85, 0, 0.11) 58%,
+    rgba(20, 18, 18, 0.92) 100%
+  );
+  border-bottom: 1px solid rgba(204, 85, 0, 0.50);
+}
+
 .pricing-table th {
-  padding: 16px 12px;
-  border-top: 1px solid var(--hairline);
-  border-bottom: 1px solid var(--orange);
+  padding: 16px 18px;
   font-family: var(--font-mono);
   font-size: 11px;
-  font-weight: 400;
+  font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.14em;
-  color: var(--orange);
+  color: #ff9c5c;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+.pricing-table th.col-num {
+  width: 64px;
+  text-align: center;
+  color: rgba(255, 156, 92, 0.85);
+}
+
+.pricing-table th.col-price {
+  width: 210px;
+}
+
+.pricing-table tbody tr {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  transition: background-color 0.22s var(--ease), box-shadow 0.22s var(--ease);
+}
+
+.pricing-table tbody tr:nth-child(even) {
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.pricing-table tbody tr:last-child {
+  border-bottom: 0;
+}
+
+.pricing-table tbody tr:hover {
+  background: linear-gradient(
+    90deg,
+    rgba(204, 85, 0, 0.12) 0%,
+    rgba(255, 255, 255, 0.045) 55%,
+    rgba(204, 85, 0, 0.08) 100%
+  );
 }
 
 .pricing-table td {
-  padding: 18px 12px;
-  border-bottom: 1px solid var(--hairline);
-  font-size: 15px;
+  padding: 13px 18px;
+  font-size: 14.5px;
   color: var(--fog);
+  vertical-align: middle;
 }
 
-.pricing-table td:first-child {
+.pricing-table td.col-num {
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: #707078;
+}
+
+.pricing-table tbody tr:hover td.col-num {
+  color: var(--orange-bright);
+}
+
+.pricing-table td.col-service {
   color: var(--white);
   font-weight: 500;
 }
 
 .pricing-table td.price-cell {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--white);
   white-space: nowrap;
+}
+
+.gloss-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 124px;
+  padding: 7px 14px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--white);
+  white-space: nowrap;
+  background: linear-gradient(
+    180deg,
+    rgba(64, 64, 72, 0.72) 0%,
+    rgba(34, 34, 40, 0.92) 48%,
+    rgba(20, 20, 24, 0.98) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-top-color: rgba(255, 255, 255, 0.30);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 4px 10px rgba(0, 0, 0, 0.50);
+  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+
+.pricing-table tbody tr:hover .gloss-pill {
+  border-color: rgba(232, 104, 26, 0.55);
+  border-top-color: rgba(255, 180, 128, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 4px 14px rgba(204, 85, 0, 0.22);
+}
+
+.gloss-pill.is-enquiry {
+  color: #b8b8c0;
+  background: linear-gradient(
+    180deg,
+    rgba(40, 40, 46, 0.55) 0%,
+    rgba(22, 22, 26, 0.88) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.11);
+  border-top-color: rgba(255, 255, 255, 0.18);
+}
+
+.gloss-pill.is-na {
+  color: rgba(168, 168, 178, 0.52);
+  background: rgba(255, 255, 255, 0.015);
+  border-color: rgba(255, 255, 255, 0.06);
+  border-top-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+
+@media (max-width: 680px) {
+  .pricing-table thead {
+    display: none;
+  }
+
+  .pricing-table,
+  .pricing-table tbody,
+  .pricing-table tr,
+  .pricing-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .pricing-table tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 10px;
+    padding: 14px;
+  }
+
+  .pricing-table td {
+    padding: 0;
+  }
+
+  .pricing-table td.col-num {
+    grid-column: 1 / -1;
+    text-align: left;
+    font-size: 10px;
+  }
+
+  .pricing-table td.col-service {
+    grid-column: 1 / -1;
+    font-size: 15px;
+    margin-bottom: 4px;
+  }
+
+  .pricing-table td.col-price::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 5px;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #ff9c5c;
+  }
+
+  .gloss-pill {
+    width: 100%;
+    min-width: 0;
+    font-size: 12px;
+    padding: 7px 10px;
+  }
 }
 
 .pricing-footnote {
@@ -2838,6 +3037,7 @@ body.reduced-motion .sticky-stage {
 .drawer-title {
   margin: 4px 0 0;
   font-family: var(--font-display);
+  font-weight: 700;
   font-size: 24px;
   color: var(--white);
 }
@@ -3223,9 +3423,11 @@ body.reduced-motion .sticky-stage {
 
 /* ---- Footer ---- */
 .site-footer {
+  position: relative;
+  overflow: hidden;
   border-top: 1px solid var(--hairline);
   background: var(--black);
-  padding: 40px 0 64px;
+  padding: 40px 0 0;
 }
 
 .footer-grid {
@@ -3315,6 +3517,42 @@ body.reduced-motion .sticky-stage {
 .footer-pin-icon {
   color: var(--orange);
   flex-shrink: 0;
+}
+
+.footer-watermark {
+  width: 100%;
+  margin-top: 26px;
+  padding: 4px 12px 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.footer-watermark-word {
+  display: block;
+  width: 100%;
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(60px, 19.2vw, 290px);
+  line-height: 0.78;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: rgba(168, 168, 168, 0.14);
+  background: linear-gradient(
+    180deg,
+    rgba(210, 210, 216, 0.21) 0%,
+    rgba(148, 148, 155, 0.11) 58%,
+    rgba(92, 92, 98, 0.02) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 12px 24px rgba(120, 120, 128, 0.14));
 }
 
 /* ---- Floating Home Shortcut (Bottom-Left) ---- */
@@ -3670,7 +3908,12 @@ body.reduced-motion .sticky-stage {
   }
 
   .site-footer {
-    padding: 28px 0 76px;
+    padding: 28px 0 0;
+  }
+
+  .footer-watermark {
+    margin-top: 34px;
+    padding: 4px 8px 0;
   }
 
   .footer-grid {
@@ -3981,17 +4224,6 @@ body.reduced-motion .sticky-stage {
 
   .nav-actions {
     gap: 8px;
-  }
-
-  .pricing-table th,
-  .pricing-table td {
-    padding: 12px 8px;
-    font-size: 13px;
-  }
-
-  .pricing-table td.price-cell {
-    font-size: 11px;
-    white-space: normal;
   }
 
   .visit-contact-row {

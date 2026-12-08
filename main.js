@@ -1031,28 +1031,36 @@
             <table class="pricing-table">
               <thead>
                 <tr>
+                  <th scope="col" class="col-num">No.</th>
                   <th scope="col">Service</th>
-                  <th scope="col">Hatchback / Sedan</th>
-                  <th scope="col">SUV / Pickup</th>
+                  <th scope="col" class="col-price">Hatchback / Sedan</th>
+                  <th scope="col" class="col-price">SUV / Pickup</th>
                 </tr>
               </thead>
               <tbody>
                 ${CFG.pricing
-                  .map(
-                    (row) => `
+                  .map((row, idx) => {
+                    const pillCls = (val) => {
+                      const low = String(val || "").toLowerCase();
+                      if (low === "on enquiry") return "gloss-pill is-enquiry";
+                      if (low === "not applicable") return "gloss-pill is-na";
+                      return "gloss-pill";
+                    };
+                    return `
                   <tr>
-                    <td>${escapeHtml(row.service)}</td>
-                    <td class="price-cell">${escapeHtml(row.hatchSedan)}</td>
-                    <td class="price-cell">${escapeHtml(row.suvPickup)}</td>
+                    <td class="col-num">${String(idx + 1).padStart(2, "0")}</td>
+                    <td class="col-service">${escapeHtml(row.service)}</td>
+                    <td class="price-cell col-price" data-label="Hatchback / Sedan"><span class="${pillCls(row.hatchSedan)}">${escapeHtml(row.hatchSedan)}</span></td>
+                    <td class="price-cell col-price" data-label="SUV / Pickup"><span class="${pillCls(row.suvPickup)}">${escapeHtml(row.suvPickup)}</span></td>
                   </tr>
-                `
-                  )
+                `;
+                  })
                   .join("")}
               </tbody>
             </table>
           </div>
 
-          <p class="mono-label pricing-footnote">FINAL PRICE DEPENDS ON VEHICLE MODEL AND OPTIONS.</p>
+          <p class="mono-label pricing-footnote">FINAL PRICE DEPENDS ON VEHICLE MODEL AND OPTIONS</p>
         </div>
       </section>
 
@@ -2007,7 +2015,13 @@
   const shopReturnState = { visitedShop: false, scrollY: 0, restorePending: false };
 
   function renderShopPage() {
-    const categories = ["All", "Audio & electronics", "Car care", "Utility"];
+    const categories = [
+      "All",
+      "Alloy wheels & tyres",
+      "4×4 & Thar mods",
+      "Audio & electronics",
+      "Interior & car care"
+    ];
     appEl.innerHTML = `
       <div class="store-page">
         <div class="container">
@@ -2020,7 +2034,7 @@
           <div class="shop-controls">
             <div class="shop-search-wrap">
               <label for="shop-search" class="sr-only">Search products by name or brand</label>
-              <input id="shop-search" type="search" class="input" placeholder="Search 70mai, Pioneer, Meguiar's..." value="${escapeHtml(shopFilterState.search)}" />
+              <input id="shop-search" type="search" class="input" placeholder="Search alloy wheels, Thar mods, Pioneer audio, seat covers..." value="${escapeHtml(shopFilterState.search)}" />
             </div>
 
             <div class="shop-chips" role="group" aria-label="Filter by category">
@@ -2317,7 +2331,7 @@
           ${
             summary.items.length === 0
               ? `<div class="summary-box" style="max-width: 560px;">
-                   <p class="body-copy">Your cart is empty. Explore dash cams, speakers, car care essentials and utility gear.</p>
+                   <p class="body-copy">Your cart is empty. Explore alloy wheels, 4×4 Thar mods, car audio, seat covers and detailing gear.</p>
                    <div><a href="#/shop" class="btn btn-primary">Shop Accessories</a></div>
                  </div>`
               : `<div class="cart-layout" id="cart-page-layout">

@@ -163,6 +163,10 @@ h4 {
   font-weight: 700;
 }
 
+[data-page-heading]:focus {
+  outline: none;
+}
+
 .display-home {
   margin: 0;
   font-family: var(--font-display);
@@ -1097,7 +1101,7 @@ body:not(.is-home) .nav-book-btn {
 .hero-scroll-hint {
   position: absolute;
   left: 50%;
-  bottom: 24px;
+  bottom: 74px;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -1195,10 +1199,10 @@ body:not(.is-home) .nav-book-btn {
   flex-shrink: 0;
 }
 
-/* Slide 04/04: 80-100% — Upper title, unobstructed vehicle, transparent floor marquee & CTAs */
+/* Slide 04/04: 80-100% — Upper title, unobstructed vehicle, transparent floor CTAs above persistent ticker */
 .hero-ch-4 {
   inset: 0;
-  padding: calc(var(--nav-height) + clamp(14px, 3vh, 32px)) clamp(16px, 4vw, 64px) clamp(24px, 4.5vh, 44px);
+  padding: calc(var(--nav-height) + clamp(14px, 3vh, 32px)) clamp(16px, 4vw, 64px) 78px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1240,10 +1244,20 @@ body:not(.is-home) .nav-book-btn {
   overflow: hidden;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  background: transparent;
-  padding: 8px 0;
+  background: rgba(10, 10, 10, 0.42);
+  padding: 6px 0;
   mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+}
+
+.hero-persistent-marquee {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  width: min(94vw, 980px);
+  z-index: 7;
+  pointer-events: auto;
 }
 
 .hero-marquee-track {
@@ -4132,21 +4146,21 @@ body.reduced-motion .sticky-stage {
   }
 
   #section-hero .hero-ch-1 {
-    top: calc(var(--nav-height) + 12px);
+    top: calc(var(--nav-height) + clamp(16px, 3.6svh, 36px));
   }
 
   #section-hero .hero-ch-1 .hero-slide-title {
-    font-size: clamp(28px, 8.2vw, 42px);
+    font-size: clamp(26px, 7.6vw, 38px);
   }
 
   #section-hero .hero-subtitle {
-    margin-top: 8px;
-    font-size: 13px;
+    margin-top: 6px;
+    font-size: 12.5px;
   }
 
   #section-hero .hero-ch-2,
   #section-hero .hero-ch-3 {
-    top: calc(var(--nav-height) + 10px);
+    top: calc(var(--nav-height) + clamp(14px, 3.2svh, 32px));
     left: 12px;
     right: 12px;
     padding: 0;
@@ -4158,18 +4172,18 @@ body.reduced-motion .sticky-stage {
   }
 
   #section-hero .hero-editorial-grid .hero-accent-block {
-    padding: 2px 0 2px 14px;
+    padding: 2px 0 2px 12px;
     background: linear-gradient(90deg, rgba(10, 10, 10, 0.72) 0%, rgba(10, 10, 10, 0.35) 75%, rgba(10, 10, 10, 0) 100%);
   }
 
   #section-hero .hero-editorial-grid .hero-slide-title {
-    font-size: clamp(22px, 6vw, 32px);
+    font-size: clamp(21px, 5.8vw, 30px);
   }
 
   #section-hero .hero-copy {
-    font-size: 12.5px;
-    line-height: 1.42;
-    margin-top: 6px;
+    font-size: 12px;
+    line-height: 1.4;
+    margin-top: 5px;
   }
 
   #section-hero .hero-highlights {
@@ -4177,24 +4191,30 @@ body.reduced-motion .sticky-stage {
   }
 
   #section-hero .hero-ch-4 {
-    padding: calc(var(--nav-height) + 12px) 12px 18px;
+    padding: calc(var(--nav-height) + clamp(28px, 7.5svh, 64px)) 12px clamp(128px, 16svh, 152px);
   }
 
   #section-hero .hero-ch4-top .hero-accent-block {
-    padding: 0 0 8px;
+    padding: 0 0 6px;
   }
 
   #section-hero .hero-ch4-top .hero-slide-title {
-    font-size: clamp(22px, 6.8vw, 34px);
+    font-size: clamp(22px, 6.6vw, 32px);
   }
 
   #section-hero .hero-ch4-bottom {
-    gap: 12px;
+    gap: 10px;
+  }
+
+  #section-hero .hero-persistent-marquee {
+    bottom: 70px;
+    width: 100%;
+    padding: 4px 0;
   }
 
   #section-hero .marquee-cat-btn {
-    font-size: 15px;
-    min-height: 36px;
+    font-size: 14px;
+    min-height: 32px;
   }
 
   #section-hero .hero-ch4-actions {
@@ -4203,14 +4223,14 @@ body.reduced-motion .sticky-stage {
   }
 
   #section-hero .hero-ch4-actions .btn {
-    flex: 1 1 150px;
-    min-height: 40px;
-    padding: 0 12px;
-    font-size: 10.5px;
+    flex: 1 1 140px;
+    min-height: 38px;
+    padding: 0 10px;
+    font-size: 10px;
   }
 
   #section-hero .hero-scroll-hint {
-    bottom: 14px;
+    bottom: 118px;
   }
 
   /* Mobile Wheel Dismantle Section: uncropped 16:9 scrub + readable stacked cards */

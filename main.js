@@ -363,11 +363,21 @@
       await runQueuedLoads(firstBatch, 6);
     }
 
-    // Stream remaining hero frames and dismantle frames concurrently so both videos animate immediately
+    // Stream remaining hero frames and dismantle frames evenly so intermediate angles & explosion scrub immediately
+    const totalHero = CFG.frames.hero.count;
+    const seenHero = new Set();
+    for (let i = 0; i < batchCount; i++) seenHero.add(i);
     const restHero = [];
-    for (let i = batchCount; i < CFG.frames.hero.count; i++) {
-      restHero.push(() => loadSingleFrame("hero", i));
-    }
+    const queueHero = (idx) => {
+      if (idx >= 0 && idx < totalHero && !seenHero.has(idx)) {
+        seenHero.add(idx);
+        restHero.push(() => loadSingleFrame("hero", idx));
+      }
+    };
+    [16, 8, 4, 2, 1].forEach((stride) => {
+      for (let i = batchCount; i < totalHero; i += stride) queueHero(i);
+    });
+    queueHero(totalHero - 1);
 
     const totalDis = CFG.frames.dismantle.count;
     const seenDis = new Set();
@@ -553,8 +563,10 @@
         calloutsLayer.style.setProperty("--w-h", (drawH / dpr).toFixed(2) + "px");
         syncDismantleConnectors();
       }
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+      removeCornerSparkle(ctx, drawX, drawY, drawW, drawH, targetW, targetH);
     } else if (!isPortrait) {
-      // Hero landscape: full-bleed cover-fit edge-to-edge
+      // Hero landscape (desktop): full-bleed cover-fit edge-to-edge
       const boxRatio = targetW / targetH;
       if (boxRatio > imgRatio) {
         drawW = targetW;
@@ -565,17 +577,80 @@
       }
       drawX = (targetW - drawW) / 2;
       drawY = (targetH - drawH) / 2;
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+      removeCornerSparkle(ctx, drawX, drawY, drawW, drawH, targetW, targetH);
     } else {
-      // Hero portrait/tablet: cover-scale framing centered on vehicle without dead vertical gaps
-      const minScale = Math.max(targetW / img.naturalWidth, (targetH * 0.90) / img.naturalHeight);
-      drawW = img.naturalWidth * minScale;
-      drawH = img.naturalHeight * minScale;
-      drawX = (targetW - drawW) / 2;
-      drawY = (targetH - drawH) / 2;
-    }
+      // Hero portrait (mobile): full 100% uncropped car cleanly scaled + feathered into warm studio glow & reflection
+      ctx.clearRect(0, 0, targetW, targetH);
 
-    ctx.drawImage(img, drawX, drawY, drawW, drawH);
-    removeCornerSparkle(ctx, drawX, drawY, drawW, drawH, targetW, targetH);
+      drawW = Math.round(targetW * 1.22);
+      drawH = Math.round(drawW / imgRatio);
+      drawX = Math.round((targetW - drawW) / 2);
+      drawY = Math.round(Math.max(138, targetH * 0.265));
+
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+      removeCornerSparkle(ctx, drawX, drawY, drawW, drawH, targetW, targetH);
+
+      // Softly dissolve top and bottom edges of the 16:9 frame into transparency (zero box seams)
+      ctx.save();
+      ctx.globalCompositeOperation = "destination-out";
+
+      const topMaskH = Math.round(drawH * 0.22);
+      const topMask = ctx.createLinearGradient(0, drawY - 1, 0, drawY + topMaskH);
+      topMask.addColorStop(0, "rgba(0, 0, 0, 1)");
+      topMask.addColorStop(0.35, "rgba(0, 0, 0, 0.72)");
+      topMask.addColorStop(0.7, "rgba(0, 0, 0, 0.25)");
+      topMask.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = topMask;
+      ctx.fillRect(0, drawY - 1, targetW, topMaskH + 2);
+
+      const botMaskH = Math.round(drawH * 0.20);
+      const botMaskStart = drawY + drawH - botMaskH;
+      const botMask = ctx.createLinearGradient(0, botMaskStart, 0, drawY + drawH + 1);
+      botMask.addColorStop(0, "rgba(0, 0, 0, 0)");
+      botMask.addColorStop(0.35, "rgba(0, 0, 0, 0.22)");
+      botMask.addColorStop(0.7, "rgba(0, 0, 0, 0.70)");
+      botMask.addColorStop(1, "rgba(0, 0, 0, 1)");
+      ctx.fillStyle = botMask;
+      ctx.fillRect(0, botMaskStart, targetW, botMaskH + 2);
+
+      // Paint continuous studio atmosphere & wet floor ember glow behind the feathered car
+      ctx.globalCompositeOperation = "destination-over";
+
+      const floorGlowY = drawY + Math.round(drawH * 0.88);
+      const floorSheen = ctx.createRadialGradient(
+        targetW * 0.5,
+        floorGlowY,
+        targetW * 0.04,
+        targetW * 0.5,
+        floorGlowY + targetH * 0.08,
+        targetW * 0.85
+      );
+      floorSheen.addColorStop(0, "rgba(214, 88, 6, 0.24)");
+      floorSheen.addColorStop(0.45, "rgba(130, 44, 4, 0.11)");
+      floorSheen.addColorStop(1, "rgba(10, 10, 10, 0)");
+      ctx.fillStyle = floorSheen;
+      ctx.fillRect(0, Math.max(0, floorGlowY - 60), targetW, targetH - Math.max(0, floorGlowY - 60));
+
+      const haloY = drawY + Math.round(drawH * 0.52);
+      const skyHalo = ctx.createRadialGradient(
+        targetW * 0.5,
+        haloY,
+        targetW * 0.06,
+        targetW * 0.5,
+        haloY,
+        targetW * 0.96
+      );
+      skyHalo.addColorStop(0, "rgba(204, 85, 0, 0.28)");
+      skyHalo.addColorStop(0.5, "rgba(120, 42, 4, 0.13)");
+      skyHalo.addColorStop(1, "rgba(10, 10, 10, 0)");
+      ctx.fillStyle = skyHalo;
+      ctx.fillRect(0, 0, targetW, targetH);
+
+      ctx.fillStyle = "#0A0A0A";
+      ctx.fillRect(0, 0, targetW, targetH);
+      ctx.restore();
+    }
   }
 
   function syncDismantleConnectors() {
@@ -822,7 +897,7 @@
               </div>
             </div>
 
-            <!-- Slide 04/04 — Services & Products CTA + Horizontal Scrolling Category Marquee (80-100%) -->
+            <!-- Slide 04/04 — Services & Products CTA (80-100%) -->
             <div class="hero-chapter hero-ch-4" data-ch="3">
               <div class="hero-ch4-top">
                 <div class="hero-accent-block">
@@ -831,28 +906,29 @@
               </div>
 
               <div class="hero-ch4-bottom">
-                <div class="hero-marquee" role="region" aria-label="Featured service categories">
-                  <div class="hero-marquee-track">
-                    ${[0, 1]
-                      .map(
-                        (dupIdx) => `
-                      <div class="hero-marquee-group" ${dupIdx === 1 ? 'aria-hidden="true"' : ""}>
-                        <button type="button" class="marquee-cat-btn" data-marquee-cat="ppf" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>PPF</button>
-                        <button type="button" class="marquee-cat-btn" data-marquee-cat="ceramic" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>CERAMIC</button>
-                        <button type="button" class="marquee-cat-btn" data-marquee-cat="4x4" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>4X4</button>
-                        <button type="button" class="marquee-cat-btn" data-marquee-cat="audio" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>AUDIO</button>
-                        <button type="button" class="marquee-cat-btn" data-marquee-cat="wheels" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>WHEELS</button>
-                      </div>`
-                      )
-                      .join("")}
-                  </div>
-                </div>
-
                 <div class="hero-ch4-actions">
                   <a href="#/services" class="btn btn-primary" data-scroll-target="services">EXPLORE OUR SERVICES</a>
                   <a href="#/shop" class="btn btn-outline-orange">VIEW PRODUCTS</a>
                 </div>
               </div>
+            </div>
+          </div>
+
+          <!-- Persistent continuous service ticker visible from frame 1 through final frame -->
+          <div class="hero-marquee hero-persistent-marquee" role="region" aria-label="Featured service categories">
+            <div class="hero-marquee-track">
+              ${[0, 1]
+                .map(
+                  (dupIdx) => `
+                <div class="hero-marquee-group" ${dupIdx === 1 ? 'aria-hidden="true"' : ""}>
+                  <button type="button" class="marquee-cat-btn" data-marquee-cat="ppf" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>PPF</button>
+                  <button type="button" class="marquee-cat-btn" data-marquee-cat="ceramic" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>CERAMIC</button>
+                  <button type="button" class="marquee-cat-btn" data-marquee-cat="4x4" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>4X4</button>
+                  <button type="button" class="marquee-cat-btn" data-marquee-cat="audio" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>AUDIO</button>
+                  <button type="button" class="marquee-cat-btn" data-marquee-cat="wheels" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>WHEELS</button>
+                </div>`
+                )
+                .join("")}
             </div>
           </div>
 

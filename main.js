@@ -369,12 +369,23 @@
       restHero.push(() => loadSingleFrame("hero", i));
     }
 
+    const totalDis = CFG.frames.dismantle.count;
+    const seenDis = new Set();
     const dismantleTasks = [];
-    for (let i = 0; i < CFG.frames.dismantle.count; i++) {
-      dismantleTasks.push(() => loadSingleFrame("dismantle", i));
-    }
+    const queueDis = (idx) => {
+      if (idx >= 0 && idx < totalDis && !seenDis.has(idx)) {
+        seenDis.add(idx);
+        dismantleTasks.push(() => loadSingleFrame("dismantle", idx));
+      }
+    };
+    // Ensure frame 0 (first frame) and progressive intermediate strides load first so animation never jumps straight to the end
+    queueDis(0);
+    [8, 4, 2, 1].forEach((stride) => {
+      for (let i = 0; i < totalDis; i += stride) queueDis(i);
+    });
+    queueDis(totalDis - 1);
 
-    await Promise.all([runQueuedLoads(restHero, 3), runQueuedLoads(dismantleTasks, 3)]);
+    await Promise.all([runQueuedLoads(restHero, 3), runQueuedLoads(dismantleTasks, 4)]);
   }
 
   function findNearestLoadedImage(kind, targetIndex) {
@@ -516,9 +527,9 @@
     if (isDismantle) {
       // Wheel dismantle: fit 100% uncropped wheel & exploded components inside safe callout stage
       const safeTop = !isMobileCanvas
-        ? Math.round((rect.width < 1024 ? 128 : 118) * dpr)
+        ? Math.round((rect.width < 1180 ? 156 : 168) * dpr)
         : Math.round(4 * dpr);
-      const safeBottom = Math.round((isMobileCanvas ? 4 : 96) * dpr);
+      const safeBottom = Math.round((isMobileCanvas ? 4 : 104) * dpr);
       const safeSide = Math.round((isMobileCanvas ? 4 : 24) * dpr);
       const availW = Math.max(40, targetW - safeSide * 2);
       const availH = Math.max(40, targetH - safeTop - safeBottom);
@@ -540,6 +551,7 @@
         calloutsLayer.style.setProperty("--w-y", (drawY / dpr).toFixed(2) + "px");
         calloutsLayer.style.setProperty("--w-w", (drawW / dpr).toFixed(2) + "px");
         calloutsLayer.style.setProperty("--w-h", (drawH / dpr).toFixed(2) + "px");
+        syncDismantleConnectors();
       }
     } else if (!isPortrait) {
       // Hero landscape: full-bleed cover-fit edge-to-edge
@@ -554,8 +566,8 @@
       drawX = (targetW - drawW) / 2;
       drawY = (targetH - drawH) / 2;
     } else {
-      // Hero portrait/tablet: full-width cover-scale framing centered on the vehicle (no small preview strip)
-      const minScale = Math.max(targetW / img.naturalWidth, (targetH * 0.68) / img.naturalHeight);
+      // Hero portrait/tablet: cover-scale framing centered on vehicle without dead vertical gaps
+      const minScale = Math.max(targetW / img.naturalWidth, (targetH * 0.90) / img.naturalHeight);
       drawW = img.naturalWidth * minScale;
       drawH = img.naturalHeight * minScale;
       drawX = (targetW - drawW) / 2;
@@ -564,6 +576,56 @@
 
     ctx.drawImage(img, drawX, drawY, drawW, drawH);
     removeCornerSparkle(ctx, drawX, drawY, drawW, drawH, targetW, targetH);
+  }
+
+  function syncDismantleConnectors() {
+    const layer = document.getElementById("dismantle-callouts");
+    const svg = document.getElementById("dismantle-svg");
+    if (!layer || !svg) return;
+    const W = layer.clientWidth;
+    const H = layer.clientHeight;
+    if (W < 10 || H < 10) return;
+
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+    const wx = parseFloat(layer.style.getPropertyValue("--w-x")) || 0;
+    const wy = parseFloat(layer.style.getPropertyValue("--w-y")) || 0;
+    const ww = parseFloat(layer.style.getPropertyValue("--w-w")) || W;
+    const wh = parseFloat(layer.style.getPropertyValue("--w-h")) || H;
+
+    const lines = Array.from(svg.querySelectorAll(".callout-line"));
+    const cards = Array.from(layer.querySelectorAll(".callout-card-btn"));
+
+    lines.forEach((line, i) => {
+      const dotX = parseFloat(line.getAttribute("data-dot-x") || "50");
+      const dotY = parseFloat(line.getAttribute("data-dot-y") || "50");
+      const edge = line.getAttribute("data-edge") || "top";
+      const sx = wx + (dotX / 100) * ww;
+      const sy = wy + (dotY / 100) * wh;
+
+      const cardBtn = cards[i];
+      if (!cardBtn) return;
+      const cardInner = cardBtn.querySelector(".callout-card") || cardBtn;
+      const cLeft = cardBtn.offsetLeft;
+      const cTop = cardBtn.offsetTop;
+      const cW = cardInner.offsetWidth || cardBtn.offsetWidth;
+      const cH = cardInner.offsetHeight || cardBtn.offsetHeight;
+      if (cW < 2 || cH < 2) return;
+
+      const pad = Math.min(18, cW * 0.2);
+      const ex = clamp(sx, cLeft + pad, cLeft + cW - pad);
+      const ey = edge === "bottom" ? cTop : cTop + cH;
+
+      if (Math.abs(ex - sx) > 6) {
+        const elbowY = edge === "bottom" ? Math.max(sy + 14, ey - 22) : Math.min(sy - 14, ey + 22);
+        line.setAttribute(
+          "points",
+          `${sx.toFixed(1)},${sy.toFixed(1)} ${sx.toFixed(1)},${elbowY.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}`
+        );
+      } else {
+        line.setAttribute("points", `${sx.toFixed(1)},${sy.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}`);
+      }
+    });
   }
 
   // ---- Home Effects (Grain, Scrollytelling RAF) ----
@@ -623,6 +685,85 @@
     const moreServices = CFG.services.filter((s) => !s.featured);
     const featuredProducts = PRODUCTS.filter((p) => p.featured).slice(0, 4);
     const statementWords = "We enhance the way you experience your car".split(" ");
+    const dismantleParts = [
+      {
+        id: "tyre",
+        category: "TYRE ASSEMBLY",
+        name: "PREMIUM PERFORMANCE TYRE",
+        desc: "High-performance rubber compound with precision-engineered tread patterns.",
+        dotX: 12.2,
+        dotY: 54.0,
+        edge: "bottom",
+        posClass: "pos-tyre",
+        threshold: 0.56
+      },
+      {
+        id: "barrel",
+        category: "INNER BARREL",
+        name: "ALLOY WHEEL BARREL",
+        desc: "Deep-dish forged outer barrel structure.",
+        dotX: 30.2,
+        dotY: 31.5,
+        edge: "top",
+        posClass: "pos-barrel",
+        threshold: 0.62
+      },
+      {
+        id: "rim",
+        category: "ALLOY WHEEL",
+        name: "MULTI-SPOKE ALLOY RIM",
+        desc: "Lightweight multi-spoke alloy construction with a precision-machined finish.",
+        dotX: 55.2,
+        dotY: 24.5,
+        edge: "top",
+        posClass: "pos-rim",
+        threshold: 0.68
+      },
+      {
+        id: "cap",
+        category: "HUB COVER",
+        name: "CENTRE CAP",
+        desc: "Precision-fitted centre hub cover for a clean wheel finish.",
+        dotX: 67.6,
+        dotY: 49.0,
+        edge: "top",
+        posClass: "pos-cap",
+        threshold: 0.74
+      },
+      {
+        id: "bolts",
+        category: "FASTENERS",
+        name: "WHEEL BOLTS / LUG NUTS",
+        desc: "High-strength precision fasteners securing the wheel assembly.",
+        dotX: 74.6,
+        dotY: 60.8,
+        edge: "bottom",
+        posClass: "pos-bolts",
+        threshold: 0.79
+      },
+      {
+        id: "disc",
+        category: "BRAKE ROTOR",
+        name: "VENTILATED BRAKE DISC",
+        desc: "Cross-drilled ventilated rotor designed for effective heat dissipation.",
+        dotX: 82.0,
+        dotY: 63.5,
+        edge: "bottom",
+        posClass: "pos-disc",
+        threshold: 0.84
+      },
+      {
+        id: "caliper",
+        category: "BRAKE SYSTEM",
+        name: "BRAKE CALIPER",
+        desc: "High-performance braking caliper providing controlled braking force.",
+        dotX: 91.6,
+        dotY: 46.5,
+        edge: "top",
+        posClass: "pos-caliper",
+        threshold: 0.88
+      }
+    ];
 
     const isReduced = reducedMotionQuery.matches;
 
@@ -792,35 +933,21 @@
           </div>
 
           <div id="dismantle-callouts" class="dismantle-callouts-layer">
+            <svg id="dismantle-svg" class="dismantle-svg" aria-hidden="true">
+              ${dismantleParts
+                .map(
+                  (c, idx) => `
+                  <polyline class="callout-line" data-callout-idx="${idx}" data-part-id="${c.id}"
+                        data-dot-x="${c.dotX}" data-dot-y="${c.dotY}" data-edge="${c.edge}"
+                        points="0,0 0,0"
+                        pathLength="100"
+                        style="opacity: ${isReduced ? 1 : 0};" />`
+                )
+                .join("")}
+            </svg>
+
             <div class="dismantle-wheel-box" aria-hidden="true">
-              <svg id="dismantle-svg" class="dismantle-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
-                ${[
-                  { id: "tyre", dotX: 12.5, dotY: 56, endX: 12.5, endY: 94 },
-                  { id: "barrel", dotX: 31, dotY: 27, endX: 30, endY: 2 },
-                  { id: "rim", dotX: 54.5, dotY: 22, endX: 52, endY: 2 },
-                  { id: "cap", dotX: 67.2, dotY: 47.5, endX: 67.2, endY: 5 },
-                  { id: "bolts", dotX: 73.5, dotY: 59.5, endX: 73.5, endY: 94 },
-                  { id: "disc", dotX: 81.5, dotY: 66, endX: 84, endY: 94 },
-                  { id: "caliper", dotX: 90.8, dotY: 46, endX: 96, endY: 20 }
-                ]
-                  .map(
-                    (c, idx) => `
-                    <polyline class="callout-line" data-callout-idx="${idx}" data-part-id="${c.id}"
-                          points="${c.dotX},${c.dotY} ${c.endX},${c.endY}"
-                          pathLength="100"
-                          style="opacity: ${isReduced ? 1 : 0};" />`
-                  )
-                  .join("")}
-              </svg>
-              ${[
-                { id: "tyre", name: "TYRE", dotX: 12.5, dotY: 56 },
-                { id: "barrel", name: "WHEEL BARREL", dotX: 31, dotY: 27 },
-                { id: "rim", name: "ALLOY RIM", dotX: 54.5, dotY: 22 },
-                { id: "cap", name: "CENTRE CAP", dotX: 67.2, dotY: 47.5 },
-                { id: "bolts", name: "WHEEL BOLTS", dotX: 73.5, dotY: 59.5 },
-                { id: "disc", name: "BRAKE DISC", dotX: 81.5, dotY: 66 },
-                { id: "caliper", name: "BRAKE CALIPER", dotX: 90.8, dotY: 46 }
-              ]
+              ${dismantleParts
                 .map(
                   (c, idx) => `
                   <button type="button"
@@ -836,64 +963,7 @@
             </div>
 
             <div class="dismantle-cards-grid">
-              ${[
-                {
-                  id: "tyre",
-                  name: "TYRE",
-                  sub: "Premium Performance Tyre",
-                  desc: "High-performance rubber compound & tread",
-                  posClass: "pos-tyre",
-                  threshold: 0.22
-                },
-                {
-                  id: "barrel",
-                  name: "WHEEL BARREL",
-                  sub: "Inner Wheel Barrel",
-                  desc: "Deep-dish forged outer barrel structure",
-                  posClass: "pos-barrel",
-                  threshold: 0.34
-                },
-                {
-                  id: "rim",
-                  name: "ALLOY RIM",
-                  sub: "Multi-Spoke Alloy Wheel",
-                  desc: "Lightweight multi-spoke alloy construction",
-                  posClass: "pos-rim",
-                  threshold: 0.46
-                },
-                {
-                  id: "cap",
-                  name: "CENTRE CAP",
-                  sub: "Alloy Wheel Centre Cap",
-                  desc: "CNC-machined centre hub cap finish",
-                  posClass: "pos-cap",
-                  threshold: 0.58
-                },
-                {
-                  id: "bolts",
-                  name: "WHEEL BOLTS",
-                  sub: "High-Strength Wheel Bolts",
-                  desc: "High-tensile precision lug fasteners",
-                  posClass: "pos-bolts",
-                  threshold: 0.68
-                },
-                {
-                  id: "disc",
-                  name: "BRAKE DISC",
-                  sub: "Ventilated Disc Rotor",
-                  desc: "Cross-drilled ventilated braking rotor",
-                  posClass: "pos-disc",
-                  threshold: 0.78
-                },
-                {
-                  id: "caliper",
-                  name: "BRAKE CALIPER",
-                  sub: "Performance Brake Caliper",
-                  desc: "Multi-piston high-performance braking system",
-                  posClass: "pos-caliper",
-                  threshold: 0.85
-                }
-              ]
+              ${dismantleParts
                 .map(
                   (c, idx) => `
                   <button type="button"
@@ -903,8 +973,11 @@
                           data-threshold="${c.threshold}"
                           aria-pressed="false">
                     <span class="callout-card">
-                      <span class="mono-label orange">${c.name}</span>
-                      <span class="callout-sub">${c.sub}</span>
+                      <span class="callout-card-head">
+                        <span class="callout-card-pip" aria-hidden="true"></span>
+                        <span class="mono-label orange">${c.category}</span>
+                      </span>
+                      <span class="callout-sub">${c.name}</span>
                       <span class="callout-desc">${c.desc}</span>
                     </span>
                   </button>`
@@ -1365,6 +1438,7 @@
 
       partCards.forEach((c, i) => bindPartEvents(c, i));
       partDots.forEach((d, i) => bindPartEvents(d, i));
+      window.requestAnimationFrame(syncDismantleConnectors);
 
       const alignLink = document.getElementById("alignment-service-link");
       if (alignLink) {
@@ -1626,20 +1700,20 @@
       if (statementEl && statementWords.length) {
         const rect = statementEl.getBoundingClientRect();
         if (forceRedraw || (rect.bottom > -120 && rect.top < vh + 120)) {
-          const ramp = isMobileView ? vh * 0.5 : vh * 0.72;
-          const stProgress = clamp((vh * 0.85 - rect.top) / ramp, 0, 1);
+          const ramp = isMobileView ? vh * 0.48 : vh * 0.65;
+          const stProgress = clamp((vh * 0.98 - rect.top) / ramp, 0, 1);
           if (Math.abs(stProgress - lastStProgress) > 0.004 || forceRedraw) {
             lastStProgress = stProgress;
             statementEl.style.setProperty("--exp-p", stProgress.toFixed(3));
-            statementEl.classList.toggle("is-story-active", stProgress > 0.14);
+            statementEl.classList.toggle("is-story-active", stProgress > 0.08);
             const litCount = stProgress * (statementWords.length + 0.6);
             statementWords.forEach((wEl, i) => {
               const t = clamp(litCount - i, 0, 1);
               const eased = t * t * (3 - 2 * t);
-              const wordAlpha = 0.12 + eased * 0.88;
-              const liftY = (1 - eased) * 26;
-              const slideX = (1 - eased) * ((i % 2 === 0 ? -10 : 10));
-              const blurPx = (1 - eased) * 5;
+              const wordAlpha = 0.28 + eased * 0.72;
+              const liftY = (1 - eased) * 20;
+              const slideX = (1 - eased) * ((i % 2 === 0 ? -8 : 8));
+              const blurPx = (1 - eased) * 4;
               wEl.style.opacity = wordAlpha.toFixed(2);
               wEl.style.transform = `translate3d(${slideX.toFixed(1)}px, ${liftY.toFixed(1)}px, 0)`;
               wEl.style.filter = blurPx > 0.2 ? `blur(${blurPx.toFixed(1)}px)` : "none";
@@ -1648,22 +1722,32 @@
         }
       }
 
-      // 3. Unified Wheel Dismantle Scroll-Scrubbed Canvas (desktop + mobile)
+      // 3. Unified Wheel Dismantle Scroll-Scrubbed Canvas (progressive from first frame on entry)
       if (dismantleWrapper && dismantleCanvas) {
         const disRect = dismantleWrapper.getBoundingClientRect();
         const disNear = forceRedraw || (disRect.bottom > -120 && disRect.top < vh + 120);
         if (disNear) {
-          const disStageH = dismantleStage ? dismantleStage.offsetHeight : vh;
-          const denom = Math.max(1, dismantleWrapper.offsetHeight - Math.max(disStageH, vh));
-          const progress = clamp(-disRect.top / denom, 0, 1);
+          let progress;
+          if (isMobileView) {
+            const canvasRect = dismantleCanvas.getBoundingClientRect();
+            progress = clamp((vh * 0.92 - canvasRect.top) / Math.max(1, vh * 0.92 - 92), 0, 1);
+          } else {
+            const disStageH = dismantleStage ? dismantleStage.offsetHeight : vh;
+            const denom = Math.max(1, dismantleWrapper.offsetHeight - Math.max(disStageH, vh));
+            if (disRect.top > 0) {
+              progress = clamp((vh * 0.88 - disRect.top) / Math.max(1, vh * 0.88), 0, 1) * 0.22;
+            } else {
+              progress = 0.22 + clamp(-disRect.top / denom, 0, 1) * 0.78;
+            }
+          }
           const maxIdx = CFG.frames.dismantle.count - 1;
           const targetFrame = CFG.frames.dismantle.reverse
             ? maxIdx - Math.round(progress * maxIdx)
             : Math.round(progress * maxIdx);
 
-          const lerp = isMobileView ? 0.22 : 0.15;
+          const lerp = isMobileView ? 0.28 : 0.24;
           dismantleCurrent =
-            Math.abs(targetFrame - dismantleCurrent) < 0.05
+            Math.abs(targetFrame - dismantleCurrent) < 0.08
               ? targetFrame
               : dismantleCurrent + (targetFrame - dismantleCurrent) * lerp;
           const roundedDis = Math.round(dismantleCurrent);

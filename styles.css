@@ -107,6 +107,74 @@ body.has-fine-cursor [aria-disabled="true"] {
   cursor: not-allowed;
 }
 
+/* ---- 3D Moving Supercar Cursor (Desktop Fine-Pointer Active State) ---- */
+html:has(body.has-3d-car-cursor),
+body.has-3d-car-cursor,
+body.has-3d-car-cursor a,
+body.has-3d-car-cursor button,
+body.has-3d-car-cursor [role="button"],
+body.has-3d-car-cursor select,
+body.has-3d-car-cursor summary,
+body.has-3d-car-cursor .service-slide,
+body.has-3d-car-cursor .hero-marquee-item,
+body.has-3d-car-cursor .product-card-link,
+body.has-3d-car-cursor .hairline-row,
+body.has-3d-car-cursor .page-back-btn,
+body.has-3d-car-cursor .floating-home,
+body.has-3d-car-cursor .callout-card-btn,
+body.has-3d-car-cursor .callout-dot-btn,
+body.has-3d-car-cursor label[for],
+body.has-3d-car-cursor input[type="submit"],
+body.has-3d-car-cursor input[type="button"],
+body.has-3d-car-cursor input[type="checkbox"],
+body.has-3d-car-cursor input[type="radio"] {
+  cursor: none !important;
+}
+
+body.has-3d-car-cursor input[type="text"],
+body.has-3d-car-cursor input[type="email"],
+body.has-3d-car-cursor input[type="tel"],
+body.has-3d-car-cursor input[type="password"],
+body.has-3d-car-cursor input[type="number"],
+body.has-3d-car-cursor input[type="search"],
+body.has-3d-car-cursor input[type="url"],
+body.has-3d-car-cursor textarea {
+  cursor: text !important;
+}
+
+body.has-3d-car-cursor button:disabled,
+body.has-3d-car-cursor input:disabled,
+body.has-3d-car-cursor [aria-disabled="true"] {
+  cursor: not-allowed !important;
+}
+
+.car-cursor-canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 220px;
+  height: 220px;
+  pointer-events: none;
+  z-index: 99999;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  will-change: transform, opacity;
+}
+
+.car-cursor-canvas.is-visible {
+  opacity: 1;
+}
+
+.car-cursor-canvas.is-visible.is-text-dimmed {
+  opacity: 0.28;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .car-cursor-canvas {
+    display: none !important;
+  }
+}
+
 body.drawer-open,
 body.menu-open {
   overflow: hidden;

@@ -112,6 +112,18 @@
 
   function getFrameUrl(kind, zeroIndex) {
     const spec = CFG.frames[kind];
+    if (Array.isArray(spec.clips) && spec.clips.length) {
+      let remaining = zeroIndex;
+      for (let i = 0; i < spec.clips.length; i++) {
+        const clip = spec.clips[i];
+        if (remaining < clip.count) {
+          return clip.dir + "/" + frameFileName(clip.prefix, remaining + 1, clip.pad, clip.ext);
+        }
+        remaining -= clip.count;
+      }
+      const lastClip = spec.clips[spec.clips.length - 1];
+      return lastClip.dir + "/" + frameFileName(lastClip.prefix, lastClip.count, lastClip.pad, lastClip.ext);
+    }
     const dir = framePool.isMobile ? spec.mobileDir : spec.desktopDir;
     return dir + "/" + frameFileName(spec.prefix, zeroIndex + 1, spec.pad, spec.ext);
   }
@@ -156,9 +168,12 @@
     const mobileNow = window.innerWidth < CFG.frames.mobileBreakpoint;
     if (framePool.isMobile === mobileNow) return;
     framePool.isMobile = mobileNow;
-    framePool.hero = new Array(CFG.frames.hero.count);
+    const heroUsesClips = Array.isArray(CFG.frames.hero.clips) && CFG.frames.hero.clips.length > 0;
+    if (!heroUsesClips) {
+      framePool.hero = new Array(CFG.frames.hero.count);
+      framePool.heroLoaded = new Array(CFG.frames.hero.count).fill(false);
+    }
     framePool.dismantle = new Array(CFG.frames.dismantle.count);
-    framePool.heroLoaded = new Array(CFG.frames.hero.count).fill(false);
     framePool.dismantleLoaded = new Array(CFG.frames.dismantle.count).fill(false);
     framePool.streamingStarted = false;
     if (currentRoute === "home") {
@@ -363,7 +378,7 @@
       await runQueuedLoads(firstBatch, 6);
     }
 
-    // Stream remaining hero frames and dismantle frames evenly so intermediate angles & explosion scrub immediately
+    // Stream remaining hero frames and dismantle frames evenly so intermediate angles, clip seams & explosion scrub immediately
     const totalHero = CFG.frames.hero.count;
     const seenHero = new Set();
     for (let i = 0; i < batchCount; i++) seenHero.add(i);
@@ -374,10 +389,20 @@
         restHero.push(() => loadSingleFrame("hero", idx));
       }
     };
+    if (Array.isArray(CFG.frames.hero.clips)) {
+      let boundary = 0;
+      CFG.frames.hero.clips.forEach((clip) => {
+        if (boundary > 0) {
+          queueHero(boundary - 1);
+          queueHero(boundary);
+        }
+        boundary += clip.count;
+      });
+    }
+    queueHero(totalHero - 1);
     [16, 8, 4, 2, 1].forEach((stride) => {
       for (let i = batchCount; i < totalHero; i += stride) queueHero(i);
     });
-    queueHero(totalHero - 1);
 
     const totalDis = CFG.frames.dismantle.count;
     const seenDis = new Set();
@@ -395,7 +420,7 @@
     });
     queueDis(totalDis - 1);
 
-    await Promise.all([runQueuedLoads(restHero, 3), runQueuedLoads(dismantleTasks, 4)]);
+    await Promise.all([runQueuedLoads(restHero, 6), runQueuedLoads(dismantleTasks, 4)]);
   }
 
   function findNearestLoadedImage(kind, targetIndex) {
@@ -526,7 +551,7 @@
     if (!ctx) return;
 
     const isDismantle = canvas.id === "dismantle-canvas";
-    ctx.fillStyle = isDismantle ? "#000000" : "#0A0A0A";
+    ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, targetW, targetH);
 
     const isPortrait = rect.height > rect.width;
@@ -628,7 +653,7 @@
       );
       floorSheen.addColorStop(0, "rgba(214, 88, 6, 0.24)");
       floorSheen.addColorStop(0.45, "rgba(130, 44, 4, 0.11)");
-      floorSheen.addColorStop(1, "rgba(10, 10, 10, 0)");
+      floorSheen.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = floorSheen;
       ctx.fillRect(0, Math.max(0, floorGlowY - 60), targetW, targetH - Math.max(0, floorGlowY - 60));
 
@@ -643,11 +668,11 @@
       );
       skyHalo.addColorStop(0, "rgba(204, 85, 0, 0.28)");
       skyHalo.addColorStop(0.5, "rgba(120, 42, 4, 0.13)");
-      skyHalo.addColorStop(1, "rgba(10, 10, 10, 0)");
+      skyHalo.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = skyHalo;
       ctx.fillRect(0, 0, targetW, targetH);
 
-      ctx.fillStyle = "#0A0A0A";
+      ctx.fillStyle = "#000000";
       ctx.fillRect(0, 0, targetW, targetH);
       ctx.restore();
     }
@@ -703,43 +728,11 @@
     });
   }
 
-  // ---- Home Effects (Grain, Scrollytelling RAF) ----
+  // ---- Home Effects (Scrollytelling RAF) ----
   function startGrain() {
-    if (!grainCanvas || reducedMotionQuery.matches) return;
-    const tile = document.createElement("canvas");
-    tile.width = 128;
-    tile.height = 128;
-    const tCtx = tile.getContext("2d");
-    const imgData = tCtx.createImageData(128, 128);
-    for (let i = 0; i < imgData.data.length; i += 4) {
-      const shade = Math.floor(Math.random() * 255);
-      imgData.data[i] = shade;
-      imgData.data[i + 1] = shade;
-      imgData.data[i + 2] = shade;
-      imgData.data[i + 3] = 255;
+    if (grainCanvas) {
+      grainCanvas.style.display = "none";
     }
-    tCtx.putImageData(imgData, 0, 0);
-
-    const gCtx = grainCanvas.getContext("2d");
-    const renderGrain = () => {
-      if (!homeEffectsActive) return;
-      const w = Math.ceil(window.innerWidth / 2);
-      const h = Math.ceil(window.innerHeight / 2);
-      if (grainCanvas.width !== w || grainCanvas.height !== h) {
-        grainCanvas.width = w;
-        grainCanvas.height = h;
-      }
-      const pattern = gCtx.createPattern(tile, "repeat");
-      gCtx.save();
-      gCtx.clearRect(0, 0, w, h);
-      gCtx.translate(Math.floor(Math.random() * -64), Math.floor(Math.random() * -64));
-      gCtx.fillStyle = pattern;
-      gCtx.fillRect(0, 0, w + 128, h + 128);
-      gCtx.restore();
-    };
-
-    renderGrain();
-    grainTimer = window.setInterval(renderGrain, 125); // ~8fps
   }
 
   function stopHomeEffects() {
@@ -1609,9 +1602,8 @@
     // 5. Bind landing page featured product quick-add buttons using shared cart logic
     bindQuickAddButtons(appEl);
 
-    // 6. Start grain + canvas loop (desktop & standard motion)
+    // 6. Start canvas loop (desktop & standard motion; grain disabled for pure #000000 black)
     if (!isReduced) {
-      startGrain();
       startHomeCanvasLoop();
     }
   }
@@ -1733,7 +1725,7 @@
           const heroStageH = heroStage ? heroStage.offsetHeight : vh;
           const denom = Math.max(1, heroWrapper.offsetHeight - heroStageH);
           const progress = clamp(-heroRect.top / denom, 0, 1);
-          const targetFrame = Math.round(progress * (CFG.frames.hero.count - 1));
+          const targetFrame = progress * (CFG.frames.hero.count - 1);
           const lerp = isMobileView ? 0.22 : 0.15;
           heroCurrent =
             Math.abs(targetFrame - heroCurrent) < 0.05

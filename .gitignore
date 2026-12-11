@@ -24,6 +24,10 @@ Thumbs.db
 clip*.mp4
 final clip.mp4
 ezgif-frame-*.jpg
+!f2/ezgif-frame-*.jpg
+!f3/ezgif-frame-*.jpg
+!f4/ezgif-frame-*.jpg
+!f5/ezgif-frame-*.jpg
 1.png
 I.png
 k*.png

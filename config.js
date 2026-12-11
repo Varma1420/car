@@ -18,12 +18,13 @@ window.HUNTERZ_CONFIG = {
     mobileBreakpoint: 768,
     preloadBatchHero: 40, // Load hero frames 1..40 before revealing home page
     hero: {
-      count: 470,
-      desktopDir: "assets/frames/hero",
-      mobileDir: "assets/frames/hero-mobile",
-      prefix: "frame_",
-      pad: 4,
-      ext: "webp"
+      count: 384,
+      clips: [
+        { dir: "f2", count: 96, prefix: "ezgif-frame-", pad: 3, ext: "jpg" },
+        { dir: "f3", count: 96, prefix: "ezgif-frame-", pad: 3, ext: "jpg" },
+        { dir: "f4", count: 96, prefix: "ezgif-frame-", pad: 3, ext: "jpg" },
+        { dir: "f5", count: 96, prefix: "ezgif-frame-", pad: 3, ext: "jpg" }
+      ]
     },
     dismantle: {
       count: 94,

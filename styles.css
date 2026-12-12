@@ -2603,10 +2603,12 @@ body.reduced-motion .sticky-stage {
 .pricing-table th {
   padding: 16px 18px;
   font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  vertical-align: middle;
   text-transform: uppercase;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.08em;
   color: #ff9c5c;
   white-space: nowrap;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);

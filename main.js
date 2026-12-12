@@ -35,7 +35,18 @@
   const grainCanvas = document.getElementById("grain-canvas");
 
   const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const finePointerQuery = window.matchMedia("(pointer: fine)");
+  const finePointerQuery = window.matchMedia("(hover: hover) and (pointer: fine)");
+  const coarsePointerQuery = window.matchMedia("(pointer: coarse)");
+
+  function canUseCustomCursor() {
+    return (
+      finePointerQuery.matches &&
+      !coarsePointerQuery.matches &&
+      !reducedMotionQuery.matches &&
+      window.innerWidth >= 768 &&
+      !(navigator.maxTouchPoints > 0 && !finePointerQuery.matches)
+    );
+  }
 
   const landedOnHome = (() => {
     const p = (window.location.hash || "#/").replace(/^#/, "") || "/";
@@ -183,7 +194,176 @@
 
   function updateMotionClasses() {
     document.body.classList.toggle("reduced-motion", reducedMotionQuery.matches);
-    document.body.classList.toggle("has-fine-cursor", finePointerQuery.matches);
+    document.body.classList.toggle("has-fine-cursor", canUseCustomCursor());
+  }
+
+  // ---- Minimal Circular Custom Cursor (desktop fine-pointer only) ----
+  function initCustomCursor() {
+    const cursorEl = document.getElementById("hz-cursor");
+    if (!cursorEl) return;
+    const ringEl = cursorEl.querySelector(".hz-cursor-ring");
+    const dotEl = cursorEl.querySelector(".hz-cursor-dot");
+    if (!ringEl || !dotEl) return;
+
+    let mouseX = -100;
+    let mouseY = -100;
+    let ringX = -100;
+    let ringY = -100;
+    let hasMoved = false;
+    let insideWin = true;
+    let overNativeOnly = false;
+    let isHoveringInteractive = false;
+    let cursorRaf = null;
+    let clickPulseTimer = null;
+    let lastTs = performance.now();
+
+    const INTERACTIVE_SEL =
+      'a, button:not(:disabled), [role="button"]:not([aria-disabled="true"]), summary, .service-slide, .hero-marquee-item, .marquee-cat-btn, .product-card-link, .hairline-row, .page-back-btn, .floating-home, .callout-card-btn, .callout-dot-btn, label[for], input[type="submit"]:not(:disabled), input[type="button"]:not(:disabled), input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), [data-cursor]';
+
+    function isNativeCursorControl(el) {
+      if (!el || el.nodeType !== 1) return false;
+      if (el.closest('button:disabled, input:disabled, [aria-disabled="true"]')) return true;
+      const tag = el.tagName;
+      if (tag === "TEXTAREA" || tag === "SELECT") return true;
+      if (tag === "INPUT") {
+        const t = (el.getAttribute("type") || "text").toLowerCase();
+        return ["text", "email", "tel", "password", "number", "search", "url"].includes(t);
+      }
+      return Boolean(el.closest('[contenteditable="true"]'));
+    }
+
+    function applyDotPosition() {
+      dotEl.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0) translate(-50%, -50%)`;
+    }
+
+    function applyRingPosition() {
+      ringEl.style.transform = `translate3d(${ringX.toFixed(2)}px, ${ringY.toFixed(2)}px, 0) translate(-50%, -50%)`;
+    }
+
+    function syncVisibility() {
+      const enabled = canUseCustomCursor();
+      cursorEl.classList.toggle("is-visible", enabled && hasMoved && insideWin);
+      cursorEl.classList.toggle("is-native-hidden", enabled && overNativeOnly);
+      cursorEl.classList.toggle("is-hover", enabled && isHoveringInteractive && !overNativeOnly);
+    }
+
+    function tickCursor(now) {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+
+      if (!canUseCustomCursor() || !hasMoved || !insideWin) {
+        cursorRaf = null;
+        return;
+      }
+
+      const ease = 1 - Math.exp(-16 * dt);
+      ringX += (mouseX - ringX) * ease;
+      ringY += (mouseY - ringY) * ease;
+
+      const settled = Math.abs(mouseX - ringX) < 0.15 && Math.abs(mouseY - ringY) < 0.15;
+      if (settled) {
+        ringX = mouseX;
+        ringY = mouseY;
+      }
+      applyRingPosition();
+
+      if (!settled) {
+        cursorRaf = requestAnimationFrame(tickCursor);
+      } else {
+        cursorRaf = null;
+      }
+    }
+
+    function ensureCursorLoop() {
+      if (cursorRaf === null && canUseCustomCursor() && hasMoved && insideWin) {
+        lastTs = performance.now();
+        cursorRaf = requestAnimationFrame(tickCursor);
+      }
+    }
+
+    window.addEventListener(
+      "pointermove",
+      (ev) => {
+        if (!canUseCustomCursor()) return;
+        if (ev.pointerType && ev.pointerType !== "mouse" && ev.pointerType !== "pen") return;
+
+        mouseX = ev.clientX;
+        mouseY = ev.clientY;
+        insideWin = true;
+        if (!hasMoved) {
+          hasMoved = true;
+          ringX = mouseX;
+          ringY = mouseY;
+          applyRingPosition();
+        }
+        applyDotPosition();
+
+        const targetEl = ev.target && ev.target.nodeType === 1 ? ev.target : null;
+        overNativeOnly = isNativeCursorControl(targetEl);
+        isHoveringInteractive = Boolean(targetEl && !overNativeOnly && targetEl.closest(INTERACTIVE_SEL));
+        syncVisibility();
+        ensureCursorLoop();
+      },
+      { passive: true }
+    );
+
+    window.addEventListener(
+      "pointerdown",
+      (ev) => {
+        if (!canUseCustomCursor()) return;
+        if (ev.pointerType && ev.pointerType !== "mouse" && ev.pointerType !== "pen") return;
+        cursorEl.classList.add("is-clicking");
+        clearTimeout(clickPulseTimer);
+        clickPulseTimer = window.setTimeout(() => {
+          cursorEl.classList.remove("is-clicking");
+        }, 180);
+      },
+      { passive: true }
+    );
+
+    window.addEventListener(
+      "pointerup",
+      () => {
+        if (!cursorEl.classList.contains("is-clicking")) return;
+        clearTimeout(clickPulseTimer);
+        clickPulseTimer = window.setTimeout(() => {
+          cursorEl.classList.remove("is-clicking");
+        }, 90);
+      },
+      { passive: true }
+    );
+
+    document.addEventListener(
+      "mouseleave",
+      () => {
+        insideWin = false;
+        syncVisibility();
+      },
+      { passive: true }
+    );
+
+    window.addEventListener(
+      "blur",
+      () => {
+        insideWin = false;
+        cursorEl.classList.remove("is-clicking");
+        syncVisibility();
+      },
+      { passive: true }
+    );
+
+    const onCapChange = () => {
+      updateMotionClasses();
+      if (!canUseCustomCursor() && cursorRaf !== null) {
+        cancelAnimationFrame(cursorRaf);
+        cursorRaf = null;
+      }
+      syncVisibility();
+    };
+    finePointerQuery.addEventListener("change", onCapChange);
+    coarsePointerQuery.addEventListener("change", onCapChange);
+    reducedMotionQuery.addEventListener("change", onCapChange);
+    window.addEventListener("resize", onCapChange, { passive: true });
   }
 
   // ---- Chrome Initialization (Footer, Contact, Badges) ----
@@ -672,7 +852,26 @@
       ctx.fillStyle = skyHalo;
       ctx.fillRect(0, 0, targetW, targetH);
 
-      ctx.fillStyle = "#000000";
+      const topSpot = ctx.createRadialGradient(
+        targetW * 0.5,
+        targetH * 0.14,
+        targetW * 0.05,
+        targetW * 0.5,
+        targetH * 0.18,
+        targetW * 0.92
+      );
+      topSpot.addColorStop(0, "rgba(191, 196, 201, 0.14)");
+      topSpot.addColorStop(0.5, "rgba(52, 58, 64, 0.18)");
+      topSpot.addColorStop(1, "rgba(23, 26, 30, 0)");
+      ctx.fillStyle = topSpot;
+      ctx.fillRect(0, 0, targetW, targetH);
+
+      const showroomBg = ctx.createLinearGradient(0, 0, 0, targetH);
+      showroomBg.addColorStop(0, "#171A1E");
+      showroomBg.addColorStop(0.55, "#292D32");
+      showroomBg.addColorStop(0.82, "#343A40");
+      showroomBg.addColorStop(1, "#171A1E");
+      ctx.fillStyle = showroomBg;
       ctx.fillRect(0, 0, targetW, targetH);
       ctx.restore();
     }
@@ -3898,6 +4097,7 @@
 
   // ---- Boot ----
   updateMotionClasses();
+  initCustomCursor();
   syncGlobalChrome();
   resolveRoute();
 })();

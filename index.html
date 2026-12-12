@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=JetBrains+Mono:wght@400;500&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261211g" />
+  <link rel="stylesheet" href="styles.css?v=20261212b" />
 </head>
 <body>
   <!-- Preloader (shown only when landing on home route) -->
@@ -192,13 +192,15 @@
   <!-- Printable Invoice Mount (only visible during @media print) -->
   <div id="print-invoice" class="print-invoice" aria-hidden="true"></div>
 
-  <!-- 3D Moving Supercar Cursor Canvas (desktop fine-pointer only) -->
-  <canvas id="car-cursor-canvas" class="car-cursor-canvas" aria-hidden="true"></canvas>
+  <!-- Minimal Circular Custom Cursor (desktop fine-pointer only) -->
+  <div id="hz-cursor" class="hz-cursor" aria-hidden="true">
+    <span class="hz-cursor-ring"></span>
+    <span class="hz-cursor-dot"></span>
+  </div>
 
   <script src="config.js?v=20261211b"></script>
   <script src="products.js?v=20261211b"></script>
   <script src="store.js?v=20261211b"></script>
-  <script src="main.js?v=20261211b"></script>
-  <script type="module" src="car-cursor-3d.js?v=20261211g"></script>
+  <script src="main.js?v=20261212b"></script>
 </body>
 </html>

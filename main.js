@@ -80,9 +80,9 @@
     } else {
       activeHistoryIdx = window.history.state.hc;
     }
-  } catch {}
+  } catch { }
 
-  // Frame caches (b1.mp4 + f1 frames for hero; dismantle sequence for wheel section)
+  // Frame caches (c1.mp4 + f1 frames for hero; dismantle sequence for wheel section)
   let frameLoadedTick = 0;
   const framePool = {
     isMobile: window.innerWidth < CFG.frames.mobileBreakpoint,
@@ -218,7 +218,7 @@
     let lastTs = performance.now();
 
     const INTERACTIVE_SEL =
-      'a, button:not(:disabled), [role="button"]:not([aria-disabled="true"]), summary, .service-slide, .hero-dock-step, .hero-dock-cta, .booking-pkg-card, .booking-size-btn, .product-card-link, .hairline-row, .page-back-btn, .floating-home, .callout-card-btn, .callout-dot-btn, label[for], input[type="submit"]:not(:disabled), input[type="button"]:not(:disabled), input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), [data-cursor]';
+      'a, button:not(:disabled), [role="button"]:not([aria-disabled="true"]), summary, .service-slide, .booking-pkg-card, .booking-size-btn, .product-card-link, .hairline-row, .page-back-btn, .floating-home, .callout-card-btn, .callout-dot-btn, label[for], input[type="submit"]:not(:disabled), input[type="button"]:not(:disabled), input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), [data-cursor]';
 
     function isNativeCursorControl(el) {
       if (!el || el.nodeType !== 1) return false;
@@ -745,7 +745,121 @@
     return c * c * c * (c * (c * 6 - 15) + 10);
   }
 
-  function renderHeroVideoFrame(canvas, source) {
+  // ---- Seamless Full-Screen Pure-White Showroom Renderer ----
+  let pureWhiteBgCache = null;
+  let pureWhiteBgKey = "";
+  let pureWhiteReflCanvas = null;
+
+  function ensurePureWhiteShowroom(W, H, isCompact) {
+    const key = `${W}x${H}x${isCompact ? 1 : 0}`;
+    if (pureWhiteBgCache && pureWhiteBgKey === key) return pureWhiteBgCache;
+
+    const bg = document.createElement("canvas");
+    bg.width = W;
+    bg.height = H;
+    const bctx = bg.getContext("2d");
+    const horizonY = Math.round(H * (isCompact ? 0.62 : 0.64));
+
+    // Seamless pure white (#FFFFFF) with subtle ivory (#FAFAF8) studio cove depth
+    const baseGrad = bctx.createLinearGradient(0, 0, 0, H);
+    baseGrad.addColorStop(0.0, "#F3F3F1");
+    baseGrad.addColorStop(0.28, "#FAFAF8");
+    baseGrad.addColorStop(Math.max(0.32, horizonY / H - 0.04), "#F4F4F2");
+    baseGrad.addColorStop(horizonY / H, "#ECECE9");
+    baseGrad.addColorStop(Math.min(1, horizonY / H + 0.05), "#F9F9F7");
+    baseGrad.addColorStop(0.84, "#FFFFFF");
+    baseGrad.addColorStop(1.0, "#FAFAF8");
+    bctx.fillStyle = baseGrad;
+    bctx.fillRect(0, 0, W, H);
+
+    // Overhead pure-white studio softbox highlight over the vehicle zone
+    const spotX = W * (isCompact ? 0.5 : 0.66);
+    const spotY = H * 0.14;
+    const spotGrad = bctx.createRadialGradient(spotX, spotY, W * 0.02, spotX, H * 0.36, W * (isCompact ? 0.68 : 0.52));
+    spotGrad.addColorStop(0, "rgba(255, 255, 255, 1)");
+    spotGrad.addColorStop(0.55, "rgba(255, 255, 255, 0.55)");
+    spotGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+    bctx.fillStyle = spotGrad;
+    bctx.fillRect(0, 0, W, H);
+
+    // Subtle sweeping architectural LED light arches across upper showroom wall
+    bctx.save();
+    bctx.beginPath();
+    bctx.rect(0, 0, W, horizonY + Math.round(H * 0.02));
+    bctx.clip();
+
+    const drawArch = (sx, sy, c1x, c1y, c2x, c2y, ex, ey, haloW, coreW, alpha) => {
+      bctx.lineCap = "round";
+      bctx.strokeStyle = `rgba(255, 255, 255, ${(0.52 * alpha).toFixed(3)})`;
+      bctx.lineWidth = haloW * 2;
+      bctx.beginPath();
+      bctx.moveTo(sx, sy);
+      bctx.bezierCurveTo(c1x, c1y, c2x, c2y, ex, ey);
+      bctx.stroke();
+
+      bctx.strokeStyle = `rgba(255, 255, 255, ${(0.88 * alpha).toFixed(3)})`;
+      bctx.lineWidth = haloW * 0.7;
+      bctx.beginPath();
+      bctx.moveTo(sx, sy);
+      bctx.bezierCurveTo(c1x, c1y, c2x, c2y, ex, ey);
+      bctx.stroke();
+
+      bctx.strokeStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+      bctx.lineWidth = coreW;
+      bctx.beginPath();
+      bctx.moveTo(sx, sy);
+      bctx.bezierCurveTo(c1x, c1y, c2x, c2y, ex, ey);
+      bctx.stroke();
+    };
+
+    if (!isCompact) {
+      drawArch(
+        W * 0.28, horizonY + H * 0.04,
+        W * 0.34, H * 0.06,
+        W * 0.58, H * 0.00,
+        W * 1.04, H * 0.07,
+        Math.max(14, W * 0.015),
+        Math.max(3, W * 0.003),
+        1.0
+      );
+      drawArch(
+        W * 0.74, horizonY + H * 0.04,
+        W * 0.78, H * 0.16,
+        W * 0.91, H * 0.07,
+        W * 1.05, H * 0.12,
+        Math.max(10, W * 0.011),
+        Math.max(2, W * 0.0022),
+        0.85
+      );
+    } else {
+      drawArch(
+        W * 0.08, horizonY + H * 0.04,
+        W * 0.18, H * 0.04,
+        W * 0.56, -H * 0.02,
+        W * 1.02, H * 0.07,
+        Math.max(10, W * 0.022),
+        Math.max(2.5, W * 0.0045),
+        0.95
+      );
+    }
+    bctx.restore();
+
+    // Soft glossy white floor specular highlight directly under vehicle
+    const flX = W * (isCompact ? 0.5 : 0.66);
+    const flY = H * (isCompact ? 0.78 : 0.80);
+    const flGrad = bctx.createRadialGradient(flX, flY, W * 0.03, flX, flY, W * (isCompact ? 0.56 : 0.42));
+    flGrad.addColorStop(0, "rgba(255, 255, 255, 0.98)");
+    flGrad.addColorStop(0.6, "rgba(255, 255, 255, 0.45)");
+    flGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+    bctx.fillStyle = flGrad;
+    bctx.fillRect(0, horizonY, W, H - horizonY);
+
+    pureWhiteBgCache = bg;
+    pureWhiteBgKey = key;
+    return bg;
+  }
+
+  function renderHeroVideoFrame(canvas, source, frameIdx = -1) {
     if (!canvas || !source) return;
     const sw = source.naturalWidth || source.videoWidth || source.width;
     const sh = source.naturalHeight || source.videoHeight || source.height;
@@ -765,35 +879,106 @@
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    ctx.fillStyle = "#000000";
-    ctx.fillRect(0, 0, W, H);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
 
-    const isPortrait = H > W;
-    const imgRatio = sw / sh;
-    let drawW, drawH, drawX, drawY;
+    const isCompact =
+      window.innerWidth < 768 ||
+      (window.innerWidth <= 1024 && window.innerHeight > window.innerWidth);
 
-    if (!isPortrait) {
-      // Desktop & Tablet: edge-to-edge full-bleed cover with top-biased framing (zero black border shades)
-      const coverScale = Math.max(W / sw, H / sh);
-      drawW = sw * coverScale;
-      drawH = sh * coverScale;
-      drawX = (W - drawW) * 0.5;
-      drawY = Math.round(Math.min(0, (H - drawH) * 0.18));
+    // 1. Unified seamless pure-white luxury showroom background
+    const backdrop = ensurePureWhiteShowroom(W, H, isCompact);
+    ctx.drawImage(backdrop, 0, 0, W, H);
 
-      ctx.drawImage(source, drawX, drawY, drawW, drawH);
-      removeCornerSparkle(ctx, drawX, drawY, drawW, drawH, W, H);
-    } else {
-      // Portrait Mobile: uncropped full-car width with zero black edge shades
-      drawW = Math.round(W * 1.06);
-      drawH = Math.round(drawW / imgRatio);
-      drawX = Math.round((W - drawW) * 0.5);
-      drawY = Math.round(H * 0.43 - drawH * 0.5);
+    // 2. Prominent zero-crop vehicle placement (large RIGHT on desktop, centered full-width mobile)
+    const availW = isCompact ? W : W * 0.72;
+    const availH = isCompact ? H : H * 0.94;
+    const scale = Math.min(availW / sw, availH / sh);
+    const drawW = Math.round(sw * scale);
+    const drawH = Math.round(sh * scale);
 
-      ctx.drawImage(source, drawX, drawY, drawW, drawH);
-      removeCornerSparkle(ctx, drawX, drawY, drawW, drawH, W, H);
+    // Rock-steady showroom floor anchoring across all 174 frames (no vertical jumping)
+    const drawX = isCompact
+      ? Math.round((W - drawW) * 0.5)
+      : Math.round(W - drawW - W * 0.015);
+    const drawY = isCompact
+      ? Math.round((H - drawH) * 0.48)
+      : Math.round(Math.min(H * 0.24, Math.max(H * 0.02, H * 0.76 - drawH * 0.62)));
+
+    // Precomputed transparent alpha bounds for exact pixel-grounded shadow & reflection
+    const allBounds = window.HUNTERZ_C1_BOUNDS;
+    const b = Array.isArray(allBounds) && frameIdx >= 0 && allBounds[frameIdx]
+      ? allBounds[frameIdx]
+      : [Math.round(sw * 0.18), Math.round(sh * 0.10), Math.round(sw * 0.82), Math.round(sh * 0.62)];
+
+    const fgLeft = drawX + (b[0] / sw) * drawW;
+    const fgRight = drawX + (b[2] / sw) * drawW;
+    const fgBottom = drawY + (b[3] / sh) * drawH;
+    const fgCenterX = (fgLeft + fgRight) * 0.5;
+    const fgWidth = Math.max(24, fgRight - fgLeft);
+
+    // 3. Realistic dual-layer showroom contact shadow directly beneath tyres / parts
+    if (frameIdx >= 0) {
+      ctx.save();
+      const ambRx = fgWidth * 0.48;
+      const ambRy = Math.max(10, drawH * 0.062);
+      ctx.translate(fgCenterX, fgBottom + ambRy * 0.12);
+      ctx.scale(1, ambRy / ambRx);
+      const ambGrad = ctx.createRadialGradient(0, 0, ambRx * 0.08, 0, 0, ambRx);
+      ambGrad.addColorStop(0, "rgba(20, 24, 30, 0.16)");
+      ambGrad.addColorStop(0.55, "rgba(20, 24, 30, 0.07)");
+      ambGrad.addColorStop(1, "rgba(20, 24, 30, 0)");
+      ctx.fillStyle = ambGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, ambRx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      const coreRx = fgWidth * 0.36;
+      const coreRy = Math.max(4, drawH * 0.022);
+      ctx.translate(fgCenterX, fgBottom - coreRy * 0.08);
+      ctx.scale(1, coreRy / coreRx);
+      const coreGrad = ctx.createRadialGradient(0, 0, coreRx * 0.05, 0, 0, coreRx);
+      coreGrad.addColorStop(0, "rgba(15, 18, 24, 0.28)");
+      coreGrad.addColorStop(0.65, "rgba(15, 18, 24, 0.10)");
+      coreGrad.addColorStop(1, "rgba(15, 18, 24, 0)");
+      ctx.fillStyle = coreGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, coreRx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 4. Subtle glossy showroom mirror reflection faded seamlessly into the pure white floor
+      const reflH = Math.round(drawH * 0.26);
+      if (reflH > 8 && fgBottom < H) {
+        if (!pureWhiteReflCanvas) pureWhiteReflCanvas = document.createElement("canvas");
+        if (pureWhiteReflCanvas.width !== drawW || pureWhiteReflCanvas.height !== reflH) {
+          pureWhiteReflCanvas.width = drawW;
+          pureWhiteReflCanvas.height = reflH;
+        }
+        const rctx = pureWhiteReflCanvas.getContext("2d");
+        rctx.clearRect(0, 0, drawW, reflH);
+        rctx.save();
+        rctx.translate(0, (fgBottom - drawY));
+        rctx.scale(1, -1);
+        rctx.drawImage(source, 0, 0, drawW, drawH);
+        rctx.restore();
+        rctx.globalCompositeOperation = "destination-in";
+        const fadeGrad = rctx.createLinearGradient(0, 0, 0, reflH);
+        fadeGrad.addColorStop(0, "rgba(0, 0, 0, 0.20)");
+        fadeGrad.addColorStop(0.5, "rgba(0, 0, 0, 0.07)");
+        fadeGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        rctx.fillStyle = fadeGrad;
+        rctx.fillRect(0, 0, drawW, reflH);
+        rctx.globalCompositeOperation = "source-over";
+
+        ctx.drawImage(pureWhiteReflCanvas, drawX, Math.round(fgBottom - 2), drawW, reflH);
+      }
     }
+
+    // 5. Crisp foreground vehicle & floating accessories (100% original metallic silver contrast)
+    ctx.drawImage(source, drawX, drawY, drawW, drawH);
   }
 
   // Localized bottom-right Gemini sparkle removal on rendered video frames
@@ -877,9 +1062,9 @@
 
         for (let c = 0; c < 3; c++) {
           const hRecon = (d[sLIdx + c] * (1 - spanU) + d[sRIdx + c] * spanU) * 0.6 +
-                         (d[eLIdx + c] * (1 - spanU) + d[eRIdx + c] * spanU) * 0.4;
+            (d[eLIdx + c] * (1 - spanU) + d[eRIdx + c] * spanU) * 0.4;
           const vRecon = (d[sTIdx + c] * (1 - spanV) + d[sBIdx + c] * spanV) * 0.6 +
-                         (d[eTIdx + c] * (1 - spanV) + d[eBIdx + c] * spanV) * 0.4;
+            (d[eTIdx + c] * (1 - spanV) + d[eBIdx + c] * spanV) * 0.4;
           const recon = hRecon * 0.5 + vRecon * 0.5;
           d[outIdx + c] = Math.round(d[outIdx + c] * (1 - alpha) + recon * alpha);
         }
@@ -1210,48 +1395,57 @@
     const isReduced = reducedMotionQuery.matches;
 
     appEl.innerHTML = `
-      <!-- SECTION 1 — 5-STAGE DETAILING & PROTECTION HERO -->
-      <section id="section-hero" class="pinned-wrapper" style="height: ${CFG.sections.heroHeightVh}vh;" aria-label="Hunterz Detailing Transformation Showcase">
+      <!-- SECTION 1 — 4-STAGE AUTOMOTIVE ACCESSORIES HERO (c1.mp4 + f1 frames) -->
+      <section id="section-hero" class="pinned-wrapper" style="height: ${CFG.sections.heroHeightVh}vh;" aria-label="Hunterz Automotive Accessories Showcase">
         <div class="sticky-stage">
-          ${
-            isReduced
-              ? `<div class="rm-hero-video-wrap">
+          <div class="hero-tagline-bar" aria-hidden="true">
+            ${CFG.heroShowcase.stages
+        .map(
+          (st, idx) => `
+                <span class="hero-tagline-item ${idx === 0 ? "is-active" : ""}" data-hero-tagline="${idx}">
+                  <span class="hero-tagline-dot" aria-hidden="true"></span>
+                  <span class="hero-tagline-text">${escapeHtml(st.taglineLead)} <span class="accent-word">${escapeHtml(st.taglineAccent)}</span></span>
+                </span>`
+        )
+        .join("")}
+          </div>
+
+          <!-- Single Seamless Full-Screen Showroom Stage (No separate video box/card/border) -->
+          <div class="hero-media-stage">
+            ${isReduced
+        ? `<div class="rm-hero-video-wrap">
                    <video class="rm-hero-video" src="${escapeHtml(CFG.frames.hero.videoSrc)}" poster="${escapeHtml(CFG.heroShowcase.poster)}" controls playsinline muted preload="metadata"></video>
                    <div class="rm-hero-captions">
                      ${CFG.heroShowcase.stages.map((st) => `<span class="mono-label orange">${escapeHtml(st.code)}</span>`).join("")}
                    </div>
                  </div>`
-              : `<video id="hero-video" class="hero-video-fallback" src="${escapeHtml(CFG.frames.hero.videoSrc)}" poster="${escapeHtml(CFG.heroShowcase.poster)}" muted playsinline preload="metadata" aria-hidden="true"></video>
+        : `<video id="hero-video" class="hero-video-fallback" src="${escapeHtml(CFG.frames.hero.videoSrc)}" poster="${escapeHtml(CFG.heroShowcase.poster)}" muted playsinline preload="metadata" aria-hidden="true"></video>
                  <canvas id="hero-canvas" class="scrub-canvas"></canvas>`
-          }
-          <div class="hero-vignette" aria-hidden="true"></div>
-          <div id="hero-curtain" class="hero-fade-curtain" aria-hidden="true"></div>
-
-          <!-- Top-Left Live Telemetry HUD -->
-          <div class="hero-hud" aria-live="off">
-            <span class="hero-hud-dot" aria-hidden="true"></span>
-            <span id="hero-hud-step" class="mono-label">${escapeHtml(CFG.heroShowcase.stages[0].hud)}</span>
-            <span class="hero-hud-sep" aria-hidden="true">&middot;</span>
-            <span id="hero-hud-pct" class="mono-label orange">00%</span>
+      }
           </div>
 
-          <!-- 5 Stage Story Overlays -->
+          <!-- 4 Stage Story Overlays (Left Side on Desktop / Immediately Below Car on Mobile) -->
           <div class="hero-chapters">
             ${CFG.heroShowcase.stages
-              .map((st, idx) => {
-                const headingTag = idx === 0 ? "h1" : "h2";
-                const headingAttrs = idx === 0 ? ' data-page-heading tabindex="-1"' : "";
-                const headlineHtml = st.inline
-                  ? `${escapeHtml(st.line1)} <span class="hero-accent-highlight">${escapeHtml(st.accent)}</span>`
-                  : `<span class="hero-line">${escapeHtml(st.line1)}</span><span class="hero-line"><span class="hero-accent-highlight">${escapeHtml(st.accent)}</span></span>`;
-                const linksHtml =
-                  st.id === "05"
-                    ? `<div class="hero-stage-links">
-                         <a href="#/services" class="text-link-orange" data-scroll-target="services" data-cursor="VIEW">EXPLORE SERVICES &rarr;</a>
-                         <a href="#/shop" class="text-link-orange" data-cursor="VIEW">VIEW PRODUCTS &rarr;</a>
-                       </div>`
-                    : "";
-                return `
+        .map((st, idx) => {
+          const headingTag = idx === 0 ? "h1" : "h2";
+          const headingAttrs = idx === 0 ? ' data-page-heading tabindex="-1"' : "";
+          const headlineHtml = st.inline
+            ? `${escapeHtml(st.line1)} <span class="hero-accent-highlight">${escapeHtml(st.accent)}</span>`
+            : `<span class="hero-line">${escapeHtml(st.line1)}</span><span class="hero-line"><span class="hero-accent-highlight">${escapeHtml(st.accent)}</span></span>`;
+          const ctasHtml = st.showHeroCtas
+            ? `<div class="hero-stage-ctas">
+                       <a href="#/shop" class="btn hero-cta-primary" data-cursor="VIEW">EXPLORE ACCESSORIES &rarr;</a>
+                       <a href="#/services" class="btn hero-cta-secondary" data-scroll-target="services" data-cursor="VIEW">VIEW SERVICES &rarr;</a>
+                     </div>`
+            : "";
+          const linksHtml = st.showClosingLinks
+            ? `<div class="hero-stage-links">
+                       <a href="#/shop" class="text-link-orange" data-cursor="VIEW">EXPLORE ACCESSORIES &rarr;</a>
+                       <a href="#/services" class="text-link-orange" data-scroll-target="services" data-cursor="VIEW">VIEW SERVICES &rarr;</a>
+                     </div>`
+            : "";
+          return `
                   <div class="hero-stage-copy is-${escapeHtml(st.align)} ${idx === 0 ? "is-active" : ""}" data-hero-stage="${idx}">
                     <span class="hero-stage-kicker mono-label">
                       <span class="hero-kicker-bar" aria-hidden="true"></span>
@@ -1259,40 +1453,39 @@
                     </span>
                     <${headingTag} class="display-home hero-stage-title"${headingAttrs}>${headlineHtml}</${headingTag}>
                     <p class="hero-stage-sub">${escapeHtml(st.subcopy)}</p>
+                    ${ctasHtml}
                     ${linksHtml}
                   </div>`;
-              })
-              .join("")}
+        })
+        .join("")}
+          </div>
+          <div class="hero-vignette" aria-hidden="true"></div>
+          <div id="hero-curtain" class="hero-fade-curtain" aria-hidden="true"></div>
+
+          <!-- Mobile & Portrait-Tablet Persistent Actions & Studio Highlights (hidden on desktop) -->
+          <div class="hero-mobile-actions">
+            <a href="#/shop" class="btn hero-cta-primary" data-cursor="VIEW">EXPLORE ACCESSORIES &rarr;</a>
+            <a href="#/services" class="btn hero-cta-secondary" data-scroll-target="services" data-cursor="VIEW">VIEW SERVICES &rarr;</a>
+          </div>
+          <div class="hero-mobile-meta" aria-label="Hunterz capabilities">
+            <div class="hero-meta-cell">
+              <span class="hero-meta-kicker">PROTECTION</span>
+              <span class="hero-meta-val">PPF &amp; Ceramic</span>
+            </div>
+            <div class="hero-meta-cell">
+              <span class="hero-meta-kicker">FITMENT</span>
+              <span class="hero-meta-val">Alloys &amp; 4&times;4</span>
+            </div>
+            <div class="hero-meta-cell">
+              <span class="hero-meta-kicker">BESPOKE</span>
+              <span class="hero-meta-val">Interior &amp; Audio</span>
+            </div>
           </div>
 
           <!-- Subtle Scroll Cue (fades out once scrolled) -->
           <div id="hero-scroll-hint" class="hero-scroll-hint">
-            <span class="mono-label">SCROLL TO WASH</span>
+            <span class="mono-label">SCROLL TO EXPLORE</span>
             <span class="hero-scroll-line"></span>
-          </div>
-
-          <!-- Bottom-Center Floating Stage Navigation Dock -->
-          <div class="hero-dock" role="region" aria-label="Showcase stage navigation">
-            <div class="hero-dock-steps" role="tablist" aria-label="Detailing stages">
-              ${CFG.heroShowcase.stages
-                .map(
-                  (st, idx) => `
-                  <button type="button"
-                          class="hero-dock-step ${idx === 0 ? "is-active" : ""}"
-                          data-hero-jump-idx="${idx}"
-                          role="tab"
-                          aria-selected="${idx === 0 ? "true" : "false"}"
-                          aria-label="Jump to stage ${idx + 1}: ${escapeHtml(st.dockLabel)}">
-                    <span class="hero-dock-dot" aria-hidden="true"></span>
-                    <span class="hero-dock-label">${escapeHtml(st.dockLabel)}</span>
-                  </button>`
-                )
-                .join("")}
-            </div>
-            <button type="button" class="hero-dock-cta" data-open-booking-drawer data-cursor="BOOK">
-              <span>BOOK A DETAIL</span>
-              <span aria-hidden="true">&rarr;</span>
-            </button>
           </div>
 
           <div class="stage-progress-track" aria-hidden="true">
@@ -1322,11 +1515,11 @@
 
           <p id="statement-headline" class="statement-headline">
             ${statementWords
-              .map(
-                (w, wIdx) =>
-                  `<span class="statement-word" style="--w-idx: ${wIdx};">${escapeHtml(w)}</span>`
-              )
-              .join(" ")}
+        .map(
+          (w, wIdx) =>
+            `<span class="statement-word" style="--w-idx: ${wIdx};">${escapeHtml(w)}</span>`
+        )
+        .join(" ")}
           </p>
 
           <p id="statement-subcopy" class="body-copy statement-subcopy">
@@ -1353,11 +1546,10 @@
       <!-- SECTION 3 — ALLOY WHEELS & TYRES EXPLODED ENGINEERING VIEW -->
       <section id="section-dismantle" class="pinned-wrapper" style="height: ${CFG.sections.dismantleHeightVh}vh;" aria-label="Alloy Wheels and Tyres Breakdown">
         <div class="sticky-stage">
-          ${
-            isReduced
-              ? `<div class="rm-gallery" id="rm-dismantle-gallery"></div>`
-              : `<canvas id="dismantle-canvas" class="scrub-canvas"></canvas>`
-          }
+          ${isReduced
+        ? `<div class="rm-gallery" id="rm-dismantle-gallery"></div>`
+        : `<canvas id="dismantle-canvas" class="scrub-canvas"></canvas>`
+      }
 
           <div class="dismantle-header">
             <span class="mono-label orange">ALLOY WHEELS &amp; TYRES</span>
@@ -1369,21 +1561,21 @@
           <div id="dismantle-callouts" class="dismantle-callouts-layer">
             <svg id="dismantle-svg" class="dismantle-svg" aria-hidden="true">
               ${dismantleParts
-                .map(
-                  (c, idx) => `
+        .map(
+          (c, idx) => `
                   <polyline class="callout-line" data-callout-idx="${idx}" data-part-id="${c.id}"
                         data-dot-x="${c.dotX}" data-dot-y="${c.dotY}" data-edge="${c.edge}"
                         points="0,0 0,0"
                         pathLength="100"
                         style="opacity: ${isReduced ? 1 : 0};" />`
-                )
-                .join("")}
+        )
+        .join("")}
             </svg>
 
             <div class="dismantle-wheel-box" aria-hidden="true">
               ${dismantleParts
-                .map(
-                  (c, idx) => `
+        .map(
+          (c, idx) => `
                   <button type="button"
                           class="callout-dot-btn ${isReduced ? "is-visible" : ""}"
                           data-callout-idx="${idx}"
@@ -1392,14 +1584,14 @@
                           style="left: ${c.dotX}%; top: ${c.dotY}%; pointer-events: auto;">
                     <span class="callout-dot"></span>
                   </button>`
-                )
-                .join("")}
+        )
+        .join("")}
             </div>
 
             <div class="dismantle-cards-grid">
               ${dismantleParts
-                .map(
-                  (c, idx) => `
+        .map(
+          (c, idx) => `
                   <button type="button"
                           class="callout-item callout-card-btn ${c.posClass} ${isReduced ? "is-visible" : ""}"
                           data-callout-idx="${idx}"
@@ -1415,8 +1607,8 @@
                       <span class="callout-desc">${c.desc}</span>
                     </span>
                   </button>`
-                )
-                .join("")}
+        )
+        .join("")}
             </div>
 
             <div id="dismantle-alignment-pill" class="dismantle-alignment-pill ${isReduced ? "is-visible" : ""}">
@@ -1447,9 +1639,9 @@
         <!-- Part 1: 8 Featured Services Hover Accordion -->
         <div id="services-accordion" class="services-accordion" role="region" aria-label="Featured studio services">
           ${featuredServices
-            .map((srv, idx) => {
-              const isOpen = idx === 0;
-              return `
+        .map((srv, idx) => {
+          const isOpen = idx === 0;
+          return `
               <div id="service-${escapeHtml(srv.id)}" class="service-slide ${isOpen ? "is-open" : ""}"
                    data-index="${idx}"
                    data-service-name="${escapeHtml(srv.name)}"
@@ -1460,11 +1652,11 @@
                    style="transition-delay: ${idx * 0.08}s">
                 <div class="service-slide-media">
                   ${mediaSlotHtml({
-                    src: srv.image,
-                    alt: srv.alt,
-                    fallbackName: srv.name,
-                    lazy: false
-                  })}
+            src: srv.image,
+            alt: srv.alt,
+            fallbackName: srv.name,
+            lazy: false
+          })}
                 </div>
 
                 <div class="service-slide-closed-ui">
@@ -1496,18 +1688,17 @@
                     </div>
                     <div class="service-open-actions service-open-line" data-stagger="3">
                       <button type="button" class="btn btn-primary btn-enquire-service" data-service="${escapeHtml(srv.name)}" data-cursor="ENQUIRE">Enquire &rarr;</button>
-                      ${
-                        srv.shopLink
-                          ? `<a href="${escapeHtml(srv.shopLink)}" class="text-link-orange" data-cursor="VIEW">${escapeHtml(srv.shopLinkLabel)}</a>`
-                          : ""
-                      }
+                      ${srv.shopLink
+              ? `<a href="${escapeHtml(srv.shopLink)}" class="text-link-orange" data-cursor="VIEW">${escapeHtml(srv.shopLinkLabel)}</a>`
+              : ""
+            }
                     </div>
                   </div>
                 </div>
               </div>
             `;
-            })
-            .join("")}
+        })
+        .join("")}
         </div>
 
         <!-- Part 2: "And more" (Services 09-13) -->
@@ -1517,8 +1708,8 @@
           </div>
           <div class="hairline-list">
             ${moreServices
-              .map(
-                (srv) => `
+        .map(
+          (srv) => `
               <div id="service-${escapeHtml(srv.id)}" class="hairline-row">
                 <span class="num-badge">${escapeHtml(srv.num)}</span>
                 <span class="hairline-row-title">${escapeHtml(srv.name)}</span>
@@ -1527,8 +1718,8 @@
                 <button type="button" class="text-link-orange hairline-row-cta btn-enquire-service" data-service="${escapeHtml(srv.name)}" data-cursor="ENQUIRE">Enquire &rarr;</button>
               </div>
             `
-              )
-              .join("")}
+        )
+        .join("")}
           </div>
         </div>
       </section>
@@ -1555,14 +1746,14 @@
               </thead>
               <tbody>
                 ${CFG.pricing
-                  .map((row, idx) => {
-                    const pillCls = (val) => {
-                      const low = String(val || "").toLowerCase();
-                      if (low === "on enquiry") return "gloss-pill is-enquiry";
-                      if (low === "not applicable") return "gloss-pill is-na";
-                      return "gloss-pill";
-                    };
-                    return `
+        .map((row, idx) => {
+          const pillCls = (val) => {
+            const low = String(val || "").toLowerCase();
+            if (low === "on enquiry") return "gloss-pill is-enquiry";
+            if (low === "not applicable") return "gloss-pill is-na";
+            return "gloss-pill";
+          };
+          return `
                   <tr>
                     <td class="col-num">${String(idx + 1).padStart(2, "0")}</td>
                     <td class="col-service">${escapeHtml(row.service)}</td>
@@ -1570,8 +1761,8 @@
                     <td class="price-cell col-price" data-label="SUV / Pickup"><span class="${pillCls(row.suvPickup)}">${escapeHtml(row.suvPickup)}</span></td>
                   </tr>
                 `;
-                  })
-                  .join("")}
+        })
+        .join("")}
               </tbody>
             </table>
           </div>
@@ -1651,11 +1842,11 @@
                 <div class="bracket-frame">
                   <div class="bracket-inner shopfront-media">
                     ${mediaSlotHtml({
-                      src: CFG.images.shopfront,
-                      alt: "Hunterz Car Accessories studio shopfront in Vijayawada",
-                      fallbackName: "shopfront.jpg",
-                      lazy: true
-                    })}
+          src: CFG.images.shopfront,
+          alt: "Hunterz Car Accessories studio shopfront in Vijayawada",
+          fallbackName: "shopfront.jpg",
+          lazy: true
+        })}
                   </div>
                 </div>
                 <span class="mono-label shopfront-caption">VIJAYAWADA</span>
@@ -1690,8 +1881,8 @@
                   <label for="enq-service" class="field-label">Service needed</label>
                   <select id="enq-service" name="service" class="select">
                     ${CFG.services
-                      .map((s) => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.num + " — " + s.name)}</option>`)
-                      .join("")}
+        .map((s) => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.num + " — " + s.name)}</option>`)
+        .join("")}
                   </select>
                 </div>
 
@@ -1780,29 +1971,13 @@
       setupServicesAccordion(accordionEl);
       accordionEl.querySelectorAll(".service-slide-media img").forEach((img) => {
         if (typeof img.decode === "function") {
-          if (img.complete) img.decode().catch(() => {});
-          else img.addEventListener("load", () => img.decode().catch(() => {}), { once: true });
+          if (img.complete) img.decode().catch(() => { });
+          else img.addEventListener("load", () => img.decode().catch(() => { }), { once: true });
         }
       });
     }
 
-    // 2b. Hero dock jump buttons -> smooth scroll to stage position
-    document.querySelectorAll("[data-hero-jump-idx]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const idx = Number(btn.getAttribute("data-hero-jump-idx"));
-        const stageCfg = CFG.heroShowcase.stages[idx];
-        const heroWrap = document.getElementById("section-hero");
-        if (!stageCfg || !heroWrap) return;
-        const stageEl = heroWrap.querySelector(".sticky-stage");
-        const stageH = stageEl ? stageEl.offsetHeight : window.innerHeight;
-        const padTop = parseFloat(window.getComputedStyle(heroWrap).paddingTop) || 0;
-        const span = Math.max(1, heroWrap.offsetHeight - padTop - stageH);
-        const targetTop = Math.max(0, heroWrap.getBoundingClientRect().top + window.scrollY + stageCfg.jumpProgress * span);
-        smoothScrollToY(targetTop);
-      });
-    });
-
-    // 2c. Exploded wheel interactive component exploration + related alignment service link
+    // 2b. Exploded wheel interactive component exploration + related alignment service link
     const dismantleLayer = document.getElementById("dismantle-callouts");
     if (dismantleLayer) {
       const partCards = Array.from(dismantleLayer.querySelectorAll(".callout-card-btn"));
@@ -2004,10 +2179,8 @@
     const heroProgressFill = document.getElementById("hero-progress-fill");
     const heroScrollHint = document.getElementById("hero-scroll-hint");
     const heroCurtain = document.getElementById("hero-curtain");
-    const heroHudStep = document.getElementById("hero-hud-step");
-    const heroHudPct = document.getElementById("hero-hud-pct");
     const heroStageCopies = Array.from(document.querySelectorAll(".hero-stage-copy"));
-    const heroDockSteps = Array.from(document.querySelectorAll(".hero-dock-step"));
+    const heroTaglineItems = Array.from(document.querySelectorAll(".hero-tagline-item"));
     const heroStagesCfg = CFG.heroShowcase.stages;
 
     const dismantleWrapper = document.getElementById("section-dismantle");
@@ -2033,7 +2206,7 @@
     let lastSeenFrameTick = -1;
     let wasMobileView = window.innerWidth < CFG.frames.mobileBreakpoint;
     let lastHeroProgress = -1;
-    let lastHeroStageIdx = -1;
+    let lastHeroTaglineIdx = -1;
     let lastStProgress = -1;
     let lastDisProgress = -1;
     let lastCalloutMask = -1;
@@ -2066,7 +2239,7 @@
       const framesUpdated = frameLoadedTick !== lastSeenFrameTick;
       lastSeenFrameTick = frameLoadedTick;
 
-      // 1. Scroll-controlled b1.mp4 + f1/ frame sequence Hero Canvas
+      // 1. Scroll-controlled c1.mp4 + f1/ frame sequence Hero Canvas
       if (heroWrapper && heroCanvas) {
         const heroRect = heroWrapper.getBoundingClientRect();
         const heroNear = forceRedraw || (heroRect.bottom > -120 && heroRect.top < vh + 120);
@@ -2076,8 +2249,8 @@
           const denom = Math.max(1, heroWrapper.offsetHeight - padTop - heroStageH);
           const targetProgress = clamp(-heroRect.top / denom, 0, 1);
 
-          // Frame-rate-independent exponential damping (responsive & silky at 60/120/144Hz)
-          const dampAlpha = 1 - Math.exp(-10 * dt);
+          // Frame-rate-independent exponential damping (responsive & silky bidirectional scrubbing at 60/120/144Hz)
+          const dampAlpha = 1 - Math.exp(-12 * dt);
           heroCurrent =
             Math.abs(targetProgress - heroCurrent) < 0.0003
               ? targetProgress
@@ -2090,23 +2263,23 @@
           if (targetFrameIdx !== heroLastDrawn || forceRedraw || needHeroUpgrade) {
             const frameImg = findNearestLoadedImage("hero", targetFrameIdx);
             if (frameImg) {
-              renderHeroVideoFrame(heroCanvas, frameImg);
+              renderHeroVideoFrame(heroCanvas, frameImg, targetFrameIdx);
               heroLastDrawn = targetFrameIdx;
               heroLastDrawnExact = Boolean(framePool.heroLoaded[targetFrameIdx]);
             } else if (heroVideo && heroVideo.readyState >= 2) {
-              renderHeroVideoFrame(heroCanvas, heroVideo);
+              renderHeroVideoFrame(heroCanvas, heroVideo, -1);
               heroLastDrawn = targetFrameIdx;
               heroLastDrawnExact = false;
             }
           }
 
-          // Keep hidden backing b1.mp4 video element gently synced to scroll position
+          // Keep hidden backing c1.mp4 video element gently synced to scroll position
           if (heroVideo && heroVideo.readyState >= 2 && !heroVideo.seeking && Number.isFinite(heroVideo.duration) && heroVideo.duration > 0) {
             const targetTime = heroCurrent * heroVideo.duration;
             if (Math.abs(heroVideo.currentTime - targetTime) > 0.25) {
               try {
                 heroVideo.currentTime = targetTime;
-              } catch {}
+              } catch { }
             }
           }
 
@@ -2114,11 +2287,8 @@
             lastHeroProgress = heroCurrent;
             if (heroProgressFill) heroProgressFill.style.transform = `scaleX(${heroCurrent})`;
             if (heroScrollHint) heroScrollHint.classList.toggle("is-hidden", heroCurrent > 0.03);
-            if (heroHudPct) {
-              heroHudPct.textContent = String(Math.round(heroCurrent * 100)).padStart(2, "0") + "%";
-            }
 
-            // Seamless fade transition from frame 290 into #section-statement
+            // Seamless fade transition from final frame into #section-statement
             if (heroCurtain) {
               const fadeStart = CFG.sections.heroFadeOutStart;
               const fadeAlpha = heroCurrent >= fadeStart ? smootherstep01((heroCurrent - fadeStart) / Math.max(0.001, 1 - fadeStart)) : 0;
@@ -2126,7 +2296,7 @@
             }
 
             // Continuous scroll-linked opacity & vertical glide envelopes per stage
-            let activeIdx = 0;
+            let activeTaglineIdx = 0;
             let bestOp = -1;
             heroStagesCfg.forEach((st, idx) => {
               const el = heroStageCopies[idx];
@@ -2152,7 +2322,7 @@
 
               if (op > bestOp) {
                 bestOp = op;
-                activeIdx = idx;
+                activeTaglineIdx = idx;
               }
 
               if (el) {
@@ -2164,28 +2334,17 @@
             });
 
             if (bestOp <= 0.01) {
-              activeIdx = heroStagesCfg.reduce((best, st, idx) => {
+              activeTaglineIdx = heroStagesCfg.reduce((best, st, idx) => {
                 const center = (st.start + st.end) * 0.5;
                 const bestCenter = (heroStagesCfg[best].start + heroStagesCfg[best].end) * 0.5;
                 return Math.abs(heroCurrent - center) < Math.abs(heroCurrent - bestCenter) ? idx : best;
               }, 0);
             }
 
-            if (heroHudStep) {
-              if (heroCurrent < 0.15) {
-                if (heroCurrent < 0.02) heroHudStep.textContent = "STEP 1 / ARRIVAL · LIGHTS OFF";
-                else if (heroCurrent < 0.11) heroHudStep.textContent = "STEP 1 / CEILING LIGHTS ON";
-                else heroHudStep.textContent = "STEP 1 / HEADLIGHTS ON";
-              } else {
-                heroHudStep.textContent = heroStagesCfg[activeIdx].hud;
-              }
-            }
-            if (activeIdx !== lastHeroStageIdx || forceRedraw) {
-              lastHeroStageIdx = activeIdx;
-              heroDockSteps.forEach((el, idx) => {
-                const on = idx === activeIdx;
-                el.classList.toggle("is-active", on);
-                el.setAttribute("aria-selected", on ? "true" : "false");
+            if (activeTaglineIdx !== lastHeroTaglineIdx || forceRedraw) {
+              lastHeroTaglineIdx = activeTaglineIdx;
+              heroTaglineItems.forEach((item, idx) => {
+                item.classList.toggle("is-active", idx === activeTaglineIdx);
               });
             }
           }
@@ -2303,11 +2462,11 @@
         <a href="#/product/${escapeHtml(product.id)}" class="product-card-link" data-cursor="VIEW">
           <div class="product-card-media">
             ${mediaSlotHtml({
-              src: product.image,
-              alt: product.name,
-              fallbackName: product.image.split("/").pop(),
-              lazy: true
-            })}
+      src: product.image,
+      alt: product.name,
+      fallbackName: product.image.split("/").pop(),
+      lazy: true
+    })}
           </div>
           <div class="product-card-body">
             <span class="mono-label orange">${escapeHtml(product.brand)}</span>
@@ -2399,23 +2558,21 @@
     return `
       <div class="coupon-box">
         <span class="mono-label">COUPON CODE</span>
-        ${
-          summary.couponCode
-            ? `<div class="coupon-chip">
+        ${summary.couponCode
+        ? `<div class="coupon-chip">
                  <span>${escapeHtml(summary.couponCode)}</span>
                  <button type="button" class="btn-remove-coupon" aria-label="Remove coupon">&times;</button>
                </div>`
-            : `<form class="coupon-form">
+        : `<form class="coupon-form">
                  <label class="sr-only" for="coupon-input-${Math.random().toString(36).slice(2, 6)}">Coupon code</label>
                  <input type="text" class="input coupon-code-input" placeholder="e.g. HUNTERZ10" autocomplete="off" />
                  <button type="submit" class="btn btn-ghost">Apply</button>
                </form>`
-        }
-        ${
-          notice.text
-            ? `<div class="inline-banner ${bannerCls}" aria-live="polite">${escapeHtml(notice.text)}</div>`
-            : ""
-        }
+      }
+        ${notice.text
+        ? `<div class="inline-banner ${bannerCls}" aria-live="polite">${escapeHtml(notice.text)}</div>`
+        : ""
+      }
       </div>
     `;
   }
@@ -2437,14 +2594,13 @@
             <span>Subtotal</span>
             <span class="mono-label" style="color: var(--white);">${STORE.formatINR(summary.subtotalPaise)}</span>
           </div>
-          ${
-            summary.discountPaise > 0
-              ? `<div class="summary-line" style="color: var(--ok);">
+          ${summary.discountPaise > 0
+        ? `<div class="summary-line" style="color: var(--ok);">
                    <span>Coupon (${escapeHtml(summary.couponCode)})</span>
                    <span class="mono-label" style="color: var(--ok);">-${STORE.formatINR(summary.discountPaise)}</span>
                  </div>`
-              : ""
-          }
+        : ""
+      }
           <div class="summary-line">
             <span>Delivery (${summary.deliveryMode === "pickup" ? "Store pickup" : "Standard"})</span>
             <span class="mono-label" style="color: var(--white);">${summary.deliveryPaise === 0 ? "FREE" : STORE.formatINR(summary.deliveryPaise)}</span>
@@ -2458,11 +2614,10 @@
             <span>${STORE.formatINR(summary.totalPaise)}</span>
           </div>
         </div>
-        ${
-          showCheckoutBtn
-            ? `<a href="#/checkout" class="btn btn-primary btn-full btn-go-checkout">Proceed to Checkout</a>`
-            : ""
-        }
+        ${showCheckoutBtn
+        ? `<a href="#/checkout" class="btn btn-primary btn-full btn-go-checkout">Proceed to Checkout</a>`
+        : ""
+      }
       </div>
     `;
   }
@@ -2517,17 +2672,17 @@
     return `
       <div class="cart-items-list">
         ${summary.items
-          .map((item) => {
-            const maxAllowed = Math.min(item.stock, CFG.store.maxQtyPerLine);
-            return `
+        .map((item) => {
+          const maxAllowed = Math.min(item.stock, CFG.store.maxQtyPerLine);
+          return `
             <div class="cart-item-row">
               <a href="#/product/${escapeHtml(item.id)}" class="cart-item-thumb">
                 ${mediaSlotHtml({
-                  src: item.image,
-                  alt: item.name,
-                  fallbackName: item.id,
-                  lazy: true
-                })}
+            src: item.image,
+            alt: item.name,
+            fallbackName: item.id,
+            lazy: true
+          })}
               </a>
               <div>
                 <span class="mono-label orange">${escapeHtml(item.brand)}</span>
@@ -2545,8 +2700,8 @@
               <div class="mono-label" style="color: var(--white);">${STORE.formatINR(item.lineTotalPaise)}</div>
             </div>
           `;
-          })
-          .join("")}
+        })
+        .join("")}
       </div>
     `;
   }
@@ -2689,10 +2844,10 @@
           <span class="mono-label orange">2 · SELECT PACKAGE</span>
           <div class="booking-pkg-grid" role="radiogroup" aria-label="Service package">
             ${pkgs
-              .map((pkg) => {
-                const selected = pkg.id === bookingState.pkgId;
-                const price = bookingState.size === "suvPickup" ? pkg.suvPickup : pkg.hatchSedan;
-                return `
+        .map((pkg) => {
+          const selected = pkg.id === bookingState.pkgId;
+          const price = bookingState.size === "suvPickup" ? pkg.suvPickup : pkg.hatchSedan;
+          return `
                   <button type="button"
                           class="booking-pkg-card ${selected ? "is-selected" : ""}"
                           data-booking-pkg="${escapeHtml(pkg.id)}"
@@ -2702,8 +2857,8 @@
                     <span class="booking-pkg-tag">${escapeHtml(pkg.tag)}</span>
                     <span class="booking-pkg-price">${escapeHtml(price)}</span>
                   </button>`;
-              })
-              .join("")}
+        })
+        .join("")}
           </div>
         </div>
 
@@ -2853,7 +3008,7 @@
           const list = JSON.parse(sessionStorage.getItem("hunterz_quick_bookings") || "[]");
           list.push(bookingState.confirmed);
           sessionStorage.setItem("hunterz_quick_bookings", JSON.stringify(list));
-        } catch {}
+        } catch { }
 
         renderBookingDrawerContents();
       });
@@ -2913,12 +3068,12 @@
 
             <div class="shop-chips" role="group" aria-label="Filter by category">
               ${categories
-                .map(
-                  (cat) => `
+        .map(
+          (cat) => `
                 <button type="button" class="chip-btn ${shopFilterState.category === cat ? "is-active" : ""}" data-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>
               `
-                )
-                .join("")}
+        )
+        .join("")}
             </div>
 
             <div class="shop-sort-meta">
@@ -3049,11 +3204,11 @@
             <div class="bracket-frame">
               <div class="bracket-inner product-detail-media">
                 ${mediaSlotHtml({
-                  src: product.image,
-                  alt: product.name,
-                  fallbackName: product.image.split("/").pop(),
-                  lazy: false
-                })}
+      src: product.image,
+      alt: product.name,
+      fallbackName: product.image.split("/").pop(),
+      lazy: false
+    })}
               </div>
             </div>
 
@@ -3100,14 +3255,13 @@
                     Not sure it fits your car?
                     <a href="${escapeHtml(whatsappUrl("Hi Hunterz, will " + product.name + " fit my car?"))}" target="_blank" rel="noopener noreferrer" class="text-link-orange">Chat with us on WhatsApp &rarr;</a>
                   </p>
-                  ${
-                    product.isAudio
-                      ? `<p class="body-copy">
+                  ${product.isAudio
+        ? `<p class="body-copy">
                            Installation available at our Vijayawada store.
                            <a href="#/visit" id="pdp-audio-enq" class="text-link-orange">Book audio installation &rarr;</a>
                          </p>`
-                      : ""
-                  }
+        : ""
+      }
                 </div>
               </div>
             </div>
@@ -3202,17 +3356,16 @@
 
           ${bannerMessage ? `<div class="inline-banner is-orange" style="margin-bottom: 20px;">${escapeHtml(bannerMessage)}</div>` : ""}
 
-          ${
-            summary.items.length === 0
-              ? `<div class="summary-box" style="max-width: 560px;">
+          ${summary.items.length === 0
+        ? `<div class="summary-box" style="max-width: 560px;">
                    <p class="body-copy">Your cart is empty. Explore alloy wheels, 4×4 Thar mods, car audio, seat covers and detailing gear.</p>
                    <div><a href="#/shop" class="btn btn-primary">Shop Accessories</a></div>
                  </div>`
-              : `<div class="cart-layout" id="cart-page-layout">
+        : `<div class="cart-layout" id="cart-page-layout">
                    <div>${renderCartItemsListHtml(summary)}</div>
                    <div>${renderSummaryBoxHtml(summary, { showCoupon: true, showCheckoutBtn: true })}</div>
                  </div>`
-          }
+      }
         </div>
       </div>
     `;
@@ -3545,27 +3698,25 @@
               </div>
               <div style="border-top: 1px solid var(--hairline); padding-top: 16px;">
                 <span class="mono-label orange">SAVED ADDRESS</span>
-                ${
-                  addr
-                    ? `<p style="margin: 8px 0 0; font-size: 14px; color: var(--white);">
+                ${addr
+        ? `<p style="margin: 8px 0 0; font-size: 14px; color: var(--white);">
                          ${escapeHtml(addr.address1)}${addr.address2 ? ", " + escapeHtml(addr.address2) : ""}<br />
                          ${escapeHtml(addr.city)}, ${escapeHtml(addr.state)} — ${escapeHtml(addr.pin)}
                        </p>`
-                    : `<p class="body-copy" style="margin-top: 8px;">Saved automatically on your first order.</p>`
-                }
+        : `<p class="body-copy" style="margin-top: 8px;">Saved automatically on your first order.</p>`
+      }
               </div>
             </div>
 
             <div class="order-card">
               <span class="mono-label orange">ORDER HISTORY (${orders.length})</span>
-              ${
-                orders.length === 0
-                  ? `<p class="body-copy" style="margin-top: 12px;">No orders placed yet.</p>
+              ${orders.length === 0
+        ? `<p class="body-copy" style="margin-top: 12px;">No orders placed yet.</p>
                      <a href="#/shop" class="btn btn-primary" style="margin-top: 16px;">Shop Accessories</a>`
-                  : `<div class="hairline-list" style="margin-top: 16px;">
+        : `<div class="hairline-list" style="margin-top: 16px;">
                        ${orders
-                         .map(
-                           (o) => `
+          .map(
+            (o) => `
                          <div style="padding: 16px 0; border-bottom: 1px solid var(--hairline); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
                            <div>
                              <span class="mono-label orange">${escapeHtml(o.id)}</span>
@@ -3574,10 +3725,10 @@
                            </div>
                            <a href="#/order/${escapeHtml(o.id)}" class="btn btn-ghost btn-sm">View order</a>
                          </div>`
-                         )
-                         .join("")}
+          )
+          .join("")}
                      </div>`
-              }
+      }
             </div>
           </div>
         </div>
@@ -3613,15 +3764,13 @@
             <h1 class="display-store" data-page-heading tabindex="-1">Secure <span class="accent-word">checkout</span></h1>
           </div>
 
-          ${
-            isDemo
-              ? `<div class="inline-banner is-orange" style="margin-bottom: 24px;">DEMO CHECKOUT — NO REAL PAYMENT IS TAKEN</div>`
-              : ""
-          }
+          ${isDemo
+        ? `<div class="inline-banner is-orange" style="margin-bottom: 24px;">DEMO CHECKOUT — NO REAL PAYMENT IS TAKEN</div>`
+        : ""
+      }
 
-          ${
-            !user
-              ? `<div class="summary-box" style="margin-bottom: 24px; flex-direction: row; justify-content: space-between; align-items: center; flex-wrap: wrap;">
+          ${!user
+        ? `<div class="summary-box" style="margin-bottom: 24px; flex-direction: row; justify-content: space-between; align-items: center; flex-wrap: wrap;">
                    <div>
                      <span class="mono-label orange">ACCOUNT OR GUEST</span>
                      <p class="body-copy" style="margin-top: 4px;">Sign in to use member coupons like WELCOME5, or continue below as a guest.</p>
@@ -3631,8 +3780,8 @@
                      <span class="chip-btn is-active" style="cursor: default;">Continuing as Guest</span>
                    </div>
                  </div>`
-              : ""
-          }
+        : ""
+      }
 
           <div class="checkout-stepper" role="tablist" aria-label="Checkout steps">
             <div class="step-pill ${state.step === 1 ? "is-active" : state.step > 1 ? "is-done" : ""}">
@@ -3757,8 +3906,8 @@
               <label for="chk-state" class="field-label">State / UT</label>
               <select id="chk-state" class="select">
                 ${CFG.store.indianStates
-                  .map((st) => `<option value="${escapeHtml(st)}" ${d.state === st ? "selected" : ""}>${escapeHtml(st)}</option>`)
-                  .join("")}
+        .map((st) => `<option value="${escapeHtml(st)}" ${d.state === st ? "selected" : ""}>${escapeHtml(st)}</option>`)
+        .join("")}
               </select>
             </div>
           </div>
@@ -3924,12 +4073,12 @@
               <div class="form-stack" style="margin-top: 0;">
                 <div class="shop-chips" role="group" aria-label="UPI apps">
                   ${CFG.store.upiApps
-                    .map(
-                      (app) => `
+        .map(
+          (app) => `
                     <button type="button" class="chip-btn upi-app-chip ${meta.upiApp === app ? "is-active" : ""}" data-app="${escapeHtml(app)}">${escapeHtml(app)}</button>
                   `
-                    )
-                    .join("")}
+        )
+        .join("")}
                 </div>
                 <div class="field">
                   <label for="pay-upi-id" class="field-label">UPI ID</label>
@@ -3958,20 +4107,20 @@
             <div class="payment-panel-body">
               <div class="bank-grid">
                 ${CFG.store.popularBanks
-                  .map(
-                    (bank) => `
+        .map(
+          (bank) => `
                   <button type="button" class="bank-tile ${meta.bank === bank ? "is-selected" : ""}" data-bank="${escapeHtml(bank)}">${escapeHtml(bank)}</button>
                 `
-                  )
-                  .join("")}
+        )
+        .join("")}
               </div>
               <div class="field" style="margin-bottom: 16px;">
                 <label for="pay-other-bank" class="field-label">Other banks</label>
                 <select id="pay-other-bank" class="select">
                   <option value="">Select another bank...</option>
                   ${CFG.store.otherBanks
-                    .map((b) => `<option value="${escapeHtml(b)}" ${meta.bank === b ? "selected" : ""}>${escapeHtml(b)}</option>`)
-                    .join("")}
+        .map((b) => `<option value="${escapeHtml(b)}" ${meta.bank === b ? "selected" : ""}>${escapeHtml(b)}</option>`)
+        .join("")}
                 </select>
                 <span class="field-error" id="err-pay-bank" aria-live="polite"></span>
               </div>
@@ -4197,15 +4346,15 @@
           <div style="padding: 14px 0; border-bottom: 1px solid var(--hairline);">
             <span class="mono-label orange">ITEMS (${summary.itemCount})</span>
             ${summary.items
-              .map(
-                (i) => `
+        .map(
+          (i) => `
               <div style="display:flex; justify-content:space-between; margin-top:8px; color:var(--white); font-size:14px;">
                 <span>${escapeHtml(i.name)} &times; ${i.qty}</span>
                 <span class="mono-label" style="color:var(--white);">${STORE.formatINR(i.lineTotalPaise)}</span>
               </div>
             `
-              )
-              .join("")}
+        )
+        .join("")}
           </div>
         </div>
 
@@ -4309,24 +4458,23 @@
 
             <div class="hairline-list" style="margin-top: 24px;">
               ${order.items
-                .map(
-                  (i) => `
+        .map(
+          (i) => `
                 <div style="display:flex; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--hairline); color:var(--white);">
                   <span>${escapeHtml(i.name)} &times; ${i.qty}</span>
                   <span class="mono-label" style="color:var(--white);">${STORE.formatINR(i.lineTotalPaise)}</span>
                 </div>
               `
-                )
-                .join("")}
+        )
+        .join("")}
             </div>
 
             <div class="summary-lines" style="margin-top: 16px;">
               <div class="summary-line"><span>Subtotal</span><span>${STORE.formatINR(order.subtotalPaise)}</span></div>
-              ${
-                order.discountPaise > 0
-                  ? `<div class="summary-line" style="color: var(--ok);"><span>Coupon (${escapeHtml(order.couponUsed)})</span><span>-${STORE.formatINR(order.discountPaise)}</span></div>`
-                  : ""
-              }
+              ${order.discountPaise > 0
+        ? `<div class="summary-line" style="color: var(--ok);"><span>Coupon (${escapeHtml(order.couponUsed)})</span><span>-${STORE.formatINR(order.discountPaise)}</span></div>`
+        : ""
+      }
               <div class="summary-line"><span>Delivery</span><span>${order.deliveryPaise === 0 ? "FREE" : STORE.formatINR(order.deliveryPaise)}</span></div>
               <div class="summary-line"><span>GST (incl. 18% GST)</span><span>${STORE.formatINR(order.gstIncludedPaise)}</span></div>
               <div class="summary-line total"><span>Total Paid (${escapeHtml(order.paymentMethod)})</span><span>${STORE.formatINR(order.totalPaise)}</span></div>
@@ -4368,16 +4516,16 @@
           </thead>
           <tbody>
             ${order.items
-              .map(
-                (i) => `
+          .map(
+            (i) => `
               <tr>
                 <td>${escapeHtml(i.name)}</td>
                 <td>${i.qty}</td>
                 <td>${STORE.formatINR(i.pricePaise)}</td>
                 <td>${STORE.formatINR(i.lineTotalPaise)}</td>
               </tr>`
-              )
-              .join("")}
+          )
+          .join("")}
           </tbody>
         </table>
         <p style="text-align:right; font-size:14px;">
@@ -4424,7 +4572,7 @@
         activeHistoryIdx = navHistoryStack.length;
         try {
           window.history.replaceState({ hc: activeHistoryIdx }, "", window.location.href);
-        } catch {}
+        } catch { }
       }
       activeHash = raw;
     }

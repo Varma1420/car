@@ -18,10 +18,11 @@ window.HUNTERZ_CONFIG = {
     mobileBreakpoint: 768,
     preloadBatchHero: 24, // Load initial hero frames + evenly spaced anchors before revealing home page
     hero: {
-      videoSrc: "b1.mp4",
-      count: 290,
+      videoSrc: "c1.mp4",
+      poster: "assets/frames/c1-showroom/frame_001.webp",
+      count: 174,
       clips: [
-        { dir: "f1", count: 290, prefix: "ezgif-frame-", pad: 3, ext: "jpg" }
+        { dir: "assets/frames/c1-showroom", count: 174, prefix: "frame_", pad: 3, ext: "webp" }
       ]
     },
     dismantle: {
@@ -38,9 +39,9 @@ window.HUNTERZ_CONFIG = {
 
   // Pinned section heights & chapter scroll ranges (0..1)
   sections: {
-    heroHeightVh: 650,
+    heroHeightVh: 460,
     dismantleHeightVh: 350,
-    heroFadeOutStart: 0.94,
+    heroFadeOutStart: 0.93,
     // Dismantle callouts appear sequentially after 70% progress
     dismantleCalloutsStart: 0.70,
     // Coordinates are percentages of the rendered wheel frame canvas (desktop stage)
@@ -84,90 +85,74 @@ window.HUNTERZ_CONFIG = {
     ]
   },
 
-  // Scroll-driven 5-stage detailing & protection hero showcase (b1.mp4 + f1 frames)
+  // Scroll-driven 4-stage automotive accessories hero showcase (c1.mp4 + f1 frames)
   heroShowcase: {
-    videoSrc: "b1.mp4",
-    poster: "f1/ezgif-frame-001.jpg",
+    videoSrc: "c1.mp4",
+    poster: "assets/frames/c1-showroom/frame_001.webp",
     stages: [
       {
         id: "01",
-        code: "01 / ARRIVAL",
-        hud: "STEP 1 / ARRIVAL",
-        dockLabel: "DIRTY",
+        code: "READY FOR THE ROAD",
+        taglineLead: "ENGINEERED FOR",
+        taglineAccent: "EVERY DRIVE.",
         align: "left",
         start: 0.00,
         peakStart: 0.00,
-        peakEnd: 0.11,
-        end: 0.15,
-        jumpProgress: 0.00,
-        line1: "BRING IT",
-        accent: "DIRTY.",
-        inline: true,
-        subcopy: "We'll take it from here."
+        peakEnd: 0.20,
+        end: 0.26,
+        line1: "CRAFTED TO",
+        accent: "STAND OUT.",
+        inline: false,
+        subcopy: "Visit Hunterz in Vijayawada or shop curated accessories delivered nationwide.",
+        showHeroCtas: true
       },
       {
         id: "02",
-        code: "02 / DECON & WASH",
-        hud: "STEP 2 / WASH",
-        dockLabel: "WASH",
-        align: "right",
-        start: 0.16,
-        peakStart: 0.20,
-        peakEnd: 0.36,
-        end: 0.40,
-        jumpProgress: 0.26,
-        line1: "SCROLL TO",
-        accent: "WASH IT.",
+        code: "PRECISION FITMENT",
+        taglineLead: "PRECISION IN",
+        taglineAccent: "EVERY DETAIL.",
+        align: "left",
+        start: 0.29,
+        peakStart: 0.34,
+        peakEnd: 0.46,
+        end: 0.52,
+        line1: "ENGINEERED FOR",
+        accent: "EVERY BUILD.",
         inline: false,
-        subcopy: "Hand wash, clay, decon. All by hand."
+        subcopy: "Alloy wheels, custom lighting, body kits and OEM-grade fitment tailored for your vehicle.",
+        showHeroCtas: true
       },
       {
         id: "03",
-        code: "03 / INSPECT",
-        hud: "STEP 3 / INSPECT",
-        dockLabel: "INSPECT",
+        code: "PROTECTION & FINISH",
+        taglineLead: "YOUR CAR.",
+        taglineAccent: "YOUR SIGNATURE.",
         align: "left",
-        start: 0.41,
-        peakStart: 0.45,
-        peakEnd: 0.58,
-        end: 0.62,
-        jumpProgress: 0.51,
-        line1: "LOOK",
-        accent: "CLOSER.",
-        inline: true,
-        subcopy: "Under a bright light, every swirl shows."
+        start: 0.55,
+        peakStart: 0.60,
+        peakEnd: 0.70,
+        end: 0.76,
+        line1: "SHIELDED.",
+        accent: "REFINED.",
+        inline: false,
+        subcopy: "Self-healing PPF, hydrophobic ceramic coatings, bespoke leather interiors and studio-grade audio.",
+        showHeroCtas: true
       },
       {
         id: "04",
-        code: "04 / POLISH & CERAMIC",
-        hud: "STEP 4 / POLISH & CERAMIC",
-        dockLabel: "GLASS",
-        align: "right",
-        start: 0.63,
-        peakStart: 0.67,
-        peakEnd: 0.78,
-        end: 0.82,
-        jumpProgress: 0.77,
-        line1: "SWIRLS OUT.",
-        accent: "GLASS ON.",
-        inline: false,
-        subcopy: "Polish lifts them. Ceramic & PPF seals them in."
-      },
-      {
-        id: "05",
-        code: "05 / PICK UP",
-        hud: "STEP 5 / PICK UP",
-        dockLabel: "READY",
+        code: "READY FOR THE ROAD",
+        taglineLead: "UPGRADE",
+        taglineAccent: "EVERY JOURNEY.",
         align: "left",
-        start: 0.83,
-        peakStart: 0.87,
+        start: 0.79,
+        peakStart: 0.84,
         peakEnd: 1.00,
         end: 1.00,
-        jumpProgress: 0.94,
-        line1: "KEYS BACK.",
-        accent: "JAW DROPS.",
+        line1: "CRAFTED TO",
+        accent: "STAND OUT.",
         inline: false,
-        subcopy: "Book your slot. You'll know the price before we start."
+        subcopy: "Visit Hunterz in Vijayawada or shop curated accessories delivered nationwide.",
+        showHeroCtas: true
       }
     ],
     bookingPackages: [

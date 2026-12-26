@@ -16,6 +16,7 @@
   const appEl = document.getElementById("app");
   const navEl = document.getElementById("site-nav");
   const navAuthLink = document.getElementById("nav-auth-link");
+  const navBookBtn = document.getElementById("nav-book-btn");
   const navCartBtn = document.getElementById("nav-cart-btn");
   const navCartCount = document.getElementById("nav-cart-count");
   const navMenuBtn = document.getElementById("nav-menu-btn");
@@ -28,6 +29,10 @@
   const cartBackdrop = document.getElementById("cart-backdrop");
   const cartDrawerBody = document.getElementById("cart-drawer-body");
   const cartDrawerClose = document.getElementById("cart-drawer-close");
+  const bookingDrawer = document.getElementById("booking-drawer");
+  const bookingBackdrop = document.getElementById("booking-backdrop");
+  const bookingDrawerBody = document.getElementById("booking-drawer-body");
+  const bookingDrawerClose = document.getElementById("booking-drawer-close");
   const backToTopBtn = document.getElementById("back-to-top");
   const preloaderEl = document.getElementById("preloader");
   const preloaderBar = document.getElementById("preloader-bar");
@@ -77,13 +82,13 @@
     }
   } catch {}
 
-  // Frame caches
+  // Frame caches (b1.mp4 + f1 frames for hero; dismantle sequence for wheel section)
   let frameLoadedTick = 0;
   const framePool = {
     isMobile: window.innerWidth < CFG.frames.mobileBreakpoint,
     hero: new Array(CFG.frames.hero.count),
-    dismantle: new Array(CFG.frames.dismantle.count),
     heroLoaded: new Array(CFG.frames.hero.count).fill(false),
+    dismantle: new Array(CFG.frames.dismantle.count),
     dismantleLoaded: new Array(CFG.frames.dismantle.count).fill(false),
     streamingStarted: false
   };
@@ -179,11 +184,6 @@
     const mobileNow = window.innerWidth < CFG.frames.mobileBreakpoint;
     if (framePool.isMobile === mobileNow) return;
     framePool.isMobile = mobileNow;
-    const heroUsesClips = Array.isArray(CFG.frames.hero.clips) && CFG.frames.hero.clips.length > 0;
-    if (!heroUsesClips) {
-      framePool.hero = new Array(CFG.frames.hero.count);
-      framePool.heroLoaded = new Array(CFG.frames.hero.count).fill(false);
-    }
     framePool.dismantle = new Array(CFG.frames.dismantle.count);
     framePool.dismantleLoaded = new Array(CFG.frames.dismantle.count).fill(false);
     framePool.streamingStarted = false;
@@ -218,7 +218,7 @@
     let lastTs = performance.now();
 
     const INTERACTIVE_SEL =
-      'a, button:not(:disabled), [role="button"]:not([aria-disabled="true"]), summary, .service-slide, .hero-marquee-item, .marquee-cat-btn, .product-card-link, .hairline-row, .page-back-btn, .floating-home, .callout-card-btn, .callout-dot-btn, label[for], input[type="submit"]:not(:disabled), input[type="button"]:not(:disabled), input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), [data-cursor]';
+      'a, button:not(:disabled), [role="button"]:not([aria-disabled="true"]), summary, .service-slide, .hero-dock-step, .hero-dock-cta, .booking-pkg-card, .booking-size-btn, .product-card-link, .hairline-row, .page-back-btn, .floating-home, .callout-card-btn, .callout-dot-btn, label[for], input[type="submit"]:not(:disabled), input[type="button"]:not(:disabled), input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), [data-cursor]';
 
     function isNativeCursorControl(el) {
       if (!el || el.nodeType !== 1) return false;
@@ -465,17 +465,140 @@
     }, 820);
   }
 
+  // ---- Unified Smooth Inertia Wheel Scrolling (Desktop) ----
+  let smoothTargetY = window.scrollY;
+  let smoothCurrentY = window.scrollY;
+  let smoothRafId = null;
+  let smoothActive = false;
+  let lastSmoothTs = 0;
+  let isProgrammaticScroll = false;
+
+  function maxScrollY() {
+    return Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  }
+
+  function stopSmoothScroll(syncY) {
+    if (smoothRafId !== null) {
+      cancelAnimationFrame(smoothRafId);
+      smoothRafId = null;
+    }
+    smoothActive = false;
+    isProgrammaticScroll = false;
+    const y = typeof syncY === "number" ? syncY : window.scrollY;
+    smoothCurrentY = y;
+    smoothTargetY = y;
+  }
+
+  function tickSmoothScroll(nowMs) {
+    const dt = clamp((nowMs - lastSmoothTs) / 1000, 0.001, 0.05);
+    lastSmoothTs = nowMs;
+    const maxY = maxScrollY();
+    smoothTargetY = clamp(smoothTargetY, 0, maxY);
+
+    const ease = 1 - Math.exp(-9.5 * dt);
+    const diff = smoothTargetY - smoothCurrentY;
+    if (Math.abs(diff) < 0.35) {
+      smoothCurrentY = smoothTargetY;
+      isProgrammaticScroll = true;
+      window.scrollTo(0, smoothCurrentY);
+      isProgrammaticScroll = false;
+      smoothRafId = null;
+      smoothActive = false;
+      return;
+    }
+
+    smoothCurrentY += diff * ease;
+    isProgrammaticScroll = true;
+    window.scrollTo(0, smoothCurrentY);
+    isProgrammaticScroll = false;
+    smoothRafId = requestAnimationFrame(tickSmoothScroll);
+  }
+
+  function smoothScrollToY(top) {
+    const dest = clamp(top, 0, maxScrollY());
+    if (reducedMotionQuery.matches) {
+      stopSmoothScroll(dest);
+      window.scrollTo(0, dest);
+      return;
+    }
+    if (!smoothActive) {
+      smoothCurrentY = window.scrollY;
+      smoothActive = true;
+    }
+    smoothTargetY = dest;
+    if (smoothRafId === null) {
+      lastSmoothTs = performance.now();
+      smoothRafId = requestAnimationFrame(tickSmoothScroll);
+    }
+  }
+
+  function initSmoothScroll() {
+    window.addEventListener(
+      "wheel",
+      (e) => {
+        if (reducedMotionQuery.matches) return;
+        if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if (document.body.classList.contains("drawer-open") || document.body.classList.contains("menu-open")) return;
+        const target = e.target && e.target.nodeType === 1 ? e.target : null;
+        if (target && target.closest(".cart-drawer, .booking-drawer, .mobile-menu, textarea, select, [data-native-scroll]")) {
+          return;
+        }
+        if (Math.abs(e.deltaY) < 0.1 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+
+        let delta = e.deltaY;
+        if (e.deltaMode === 1) delta *= 28;
+        else if (e.deltaMode === 2) delta *= window.innerHeight * 0.85;
+
+        const maxY = maxScrollY();
+        if (maxY <= 0) return;
+
+        if (!smoothActive) {
+          smoothCurrentY = window.scrollY;
+          smoothTargetY = window.scrollY;
+        }
+        const nextTarget = clamp(smoothTargetY + delta, 0, maxY);
+        if (nextTarget === smoothTargetY && (nextTarget === 0 || nextTarget === maxY)) return;
+
+        e.preventDefault();
+        smoothTargetY = nextTarget;
+        smoothActive = true;
+        if (smoothRafId === null) {
+          lastSmoothTs = performance.now();
+          smoothRafId = requestAnimationFrame(tickSmoothScroll);
+        }
+      },
+      { passive: false }
+    );
+
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (isProgrammaticScroll) return;
+        if (smoothActive && Math.abs(window.scrollY - smoothCurrentY) > 2) {
+          stopSmoothScroll(window.scrollY);
+        }
+      },
+      { passive: true }
+    );
+
+    window.addEventListener(
+      "resize",
+      () => {
+        smoothTargetY = clamp(smoothTargetY, 0, maxScrollY());
+        smoothCurrentY = window.scrollY;
+      },
+      { passive: true }
+    );
+  }
+
   function scrollToWithNavOffset(el) {
     if (!el) return;
     const navH = navEl ? navEl.offsetHeight : 76;
     const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - navH - 12);
-    window.scrollTo({
-      top,
-      behavior: reducedMotionQuery.matches ? "auto" : "smooth"
-    });
+    smoothScrollToY(top);
   }
 
-  // ---- Preloader & Frame Streaming ----
+  // ---- Preloader & Interleaved Frame Streaming (f1 hero + dismantle wheel) ----
   function loadSingleFrame(kind, index) {
     return new Promise((resolve) => {
       if (kind === "hero" && framePool.heroLoaded[index]) return resolve();
@@ -529,39 +652,47 @@
     if (framePool.streamingStarted) return;
     framePool.streamingStarted = true;
 
-    const batchCount = Math.min(CFG.frames.preloadBatchHero, CFG.frames.hero.count);
+    const totalHero = CFG.frames.hero.count;
+    const batchCount = Math.min(CFG.frames.preloadBatchHero || 24, totalHero);
+    const seenHero = new Set();
+    const initialHeroIndices = [];
+    const addInitialHero = (idx) => {
+      if (idx >= 0 && idx < totalHero && !seenHero.has(idx)) {
+        seenHero.add(idx);
+        initialHeroIndices.push(idx);
+      }
+    };
+
+    // Phase A: first 24 frames (immediate lights-on arrival) + 10 evenly spaced anchors across entire video
+    for (let i = 0; i < batchCount; i++) addInitialHero(i);
+    for (let k = 1; k <= 10; k++) {
+      addInitialHero(Math.round((k / 10) * (totalHero - 1)));
+    }
 
     if (withOverlay && !preloaderStarted && !reducedMotionQuery.matches) {
       preloaderStarted = true;
       preloaderEl.classList.remove("is-hidden");
       let done = 0;
-      const tasks = [];
-      for (let i = 0; i < batchCount; i++) {
-        tasks.push(async () => {
-          await loadSingleFrame("hero", i);
-          done++;
-          const pct = Math.round((done / batchCount) * 100);
-          if (preloaderBar) preloaderBar.style.transform = `scaleX(${pct / 100})`;
-          if (preloaderPct) preloaderPct.textContent = String(pct).padStart(3, "0");
-        });
-      }
+      const tasks = initialHeroIndices.map((idx) => async () => {
+        await loadSingleFrame("hero", idx);
+        done++;
+        const pct = Math.round((done / initialHeroIndices.length) * 100);
+        if (preloaderBar) preloaderBar.style.transform = `scaleX(${pct / 100})`;
+        if (preloaderPct) preloaderPct.textContent = String(pct).padStart(3, "0");
+      });
       await runQueuedLoads(tasks, 6);
       preloaderFinished = true;
       preloaderEl.classList.add("is-hidden");
     } else {
       preloaderFinished = true;
       preloaderEl.classList.add("is-hidden");
-      const firstBatch = [];
-      for (let i = 0; i < batchCount; i++) {
-        firstBatch.push(() => loadSingleFrame("hero", i));
-      }
-      await runQueuedLoads(firstBatch, 6);
+      await runQueuedLoads(
+        initialHeroIndices.map((idx) => () => loadSingleFrame("hero", idx)),
+        6
+      );
     }
 
-    // Stream remaining hero frames and dismantle frames evenly so intermediate angles, clip seams & explosion scrub immediately
-    const totalHero = CFG.frames.hero.count;
-    const seenHero = new Set();
-    for (let i = 0; i < batchCount; i++) seenHero.add(i);
+    // Phase B: stream all remaining f1 hero frames interleaved (16 -> 8 -> 4 -> 2 -> 1) alongside dismantle wheel frames
     const restHero = [];
     const queueHero = (idx) => {
       if (idx >= 0 && idx < totalHero && !seenHero.has(idx)) {
@@ -569,19 +700,8 @@
         restHero.push(() => loadSingleFrame("hero", idx));
       }
     };
-    if (Array.isArray(CFG.frames.hero.clips)) {
-      let boundary = 0;
-      CFG.frames.hero.clips.forEach((clip) => {
-        if (boundary > 0) {
-          queueHero(boundary - 1);
-          queueHero(boundary);
-        }
-        boundary += clip.count;
-      });
-    }
-    queueHero(totalHero - 1);
     [16, 8, 4, 2, 1].forEach((stride) => {
-      for (let i = batchCount; i < totalHero; i += stride) queueHero(i);
+      for (let i = 0; i < totalHero; i += stride) queueHero(i);
     });
 
     const totalDis = CFG.frames.dismantle.count;
@@ -593,7 +713,6 @@
         dismantleTasks.push(() => loadSingleFrame("dismantle", idx));
       }
     };
-    // Ensure frame 0 (first frame) and progressive intermediate strides load first so animation never jumps straight to the end
     queueDis(0);
     [8, 4, 2, 1].forEach((stride) => {
       for (let i = 0; i < totalDis; i += stride) queueDis(i);
@@ -619,6 +738,62 @@
   function smoothstep01(t) {
     const c = clamp(t, 0, 1);
     return c * c * (3 - 2 * c);
+  }
+
+  function smootherstep01(t) {
+    const c = clamp(t, 0, 1);
+    return c * c * c * (c * (c * 6 - 15) + 10);
+  }
+
+  function renderHeroVideoFrame(canvas, source) {
+    if (!canvas || !source) return;
+    const sw = source.naturalWidth || source.videoWidth || source.width;
+    const sh = source.naturalHeight || source.videoHeight || source.height;
+    if (!sw || !sh) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return;
+    const W = Math.max(1, Math.round(rect.width * dpr));
+    const H = Math.max(1, Math.round(rect.height * dpr));
+
+    if (canvas.width !== W || canvas.height !== H) {
+      canvas.width = W;
+      canvas.height = H;
+    }
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, W, H);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+
+    const isPortrait = H > W;
+    const imgRatio = sw / sh;
+    let drawW, drawH, drawX, drawY;
+
+    if (!isPortrait) {
+      // Desktop & Tablet: edge-to-edge full-bleed cover with top-biased framing (zero black border shades)
+      const coverScale = Math.max(W / sw, H / sh);
+      drawW = sw * coverScale;
+      drawH = sh * coverScale;
+      drawX = (W - drawW) * 0.5;
+      drawY = Math.round(Math.min(0, (H - drawH) * 0.18));
+
+      ctx.drawImage(source, drawX, drawY, drawW, drawH);
+      removeCornerSparkle(ctx, drawX, drawY, drawW, drawH, W, H);
+    } else {
+      // Portrait Mobile: uncropped full-car width with zero black edge shades
+      drawW = Math.round(W * 1.06);
+      drawH = Math.round(drawW / imgRatio);
+      drawX = Math.round((W - drawW) * 0.5);
+      drawY = Math.round(H * 0.43 - drawH * 0.5);
+
+      ctx.drawImage(source, drawX, drawY, drawW, drawH);
+      removeCornerSparkle(ctx, drawX, drawY, drawW, drawH, W, H);
+    }
   }
 
   // Localized bottom-right Gemini sparkle removal on rendered video frames
@@ -1035,98 +1210,89 @@
     const isReduced = reducedMotionQuery.matches;
 
     appEl.innerHTML = `
-      <!-- SECTION 1 — HERO (Pinned 600vh) -->
-      <section id="section-hero" class="pinned-wrapper" style="height: ${CFG.sections.heroHeightVh}vh;" aria-label="Hunterz Hero Showcase">
+      <!-- SECTION 1 — 5-STAGE DETAILING & PROTECTION HERO -->
+      <section id="section-hero" class="pinned-wrapper" style="height: ${CFG.sections.heroHeightVh}vh;" aria-label="Hunterz Detailing Transformation Showcase">
         <div class="sticky-stage">
           ${
             isReduced
-              ? `<div class="rm-gallery" id="rm-hero-gallery"></div>`
-              : `<canvas id="hero-canvas" class="scrub-canvas"></canvas>`
+              ? `<div class="rm-hero-video-wrap">
+                   <video class="rm-hero-video" src="${escapeHtml(CFG.frames.hero.videoSrc)}" poster="${escapeHtml(CFG.heroShowcase.poster)}" controls playsinline muted preload="metadata"></video>
+                   <div class="rm-hero-captions">
+                     ${CFG.heroShowcase.stages.map((st) => `<span class="mono-label orange">${escapeHtml(st.code)}</span>`).join("")}
+                   </div>
+                 </div>`
+              : `<video id="hero-video" class="hero-video-fallback" src="${escapeHtml(CFG.frames.hero.videoSrc)}" poster="${escapeHtml(CFG.heroShowcase.poster)}" muted playsinline preload="metadata" aria-hidden="true"></video>
+                 <canvas id="hero-canvas" class="scrub-canvas"></canvas>`
           }
+          <div class="hero-vignette" aria-hidden="true"></div>
           <div id="hero-curtain" class="hero-fade-curtain" aria-hidden="true"></div>
 
-          <div class="hero-chapters">
-            <!-- Slide 01/04 — Main Brand Hero (0-12%) -->
-            <div class="hero-chapter hero-ch-1 is-active" data-ch="0">
-              <div class="hero-accent-block">
-                <h1 class="display-home hero-slide-title" data-page-heading tabindex="-1">
-                  <span class="hero-line">DRIVE BEYOND</span>
-                  <span class="hero-line"><span class="accent-word">ORDINARY</span></span>
-                </h1>
-                <p class="hero-subtitle">Premium automotive upgrades. Precision detailing. Protection that makes every drive exceptional.</p>
-              </div>
-            </div>
-
-            <!-- Slide 02/04 — PPF / Protection (22-40%) -->
-            <div class="hero-chapter hero-ch-2" data-ch="1">
-              <div class="hero-editorial-grid">
-                <div class="hero-accent-block">
-                  <span class="mono-label orange hero-kicker">PAINT PROTECTION FILM</span>
-                  <h2 class="display-home hero-slide-title">KEEP YOUR CAR LOOKING <span class="accent-word">NEW</span></h2>
-                  <p class="hero-copy">Your car faces scratches, stone chips, road debris and everyday wear. Paint Protection Film adds an invisible protective layer that helps preserve your vehicle's original finish.</p>
-                </div>
-                <ul class="hero-highlights" aria-label="Paint Protection Film benefits">
-                  <li><span class="hero-hl-dot" aria-hidden="true"></span><span>Helps protect against everyday scratches.</span></li>
-                  <li><span class="hero-hl-dot" aria-hidden="true"></span><span>Preserves the original paint appearance.</span></li>
-                  <li><span class="hero-hl-dot" aria-hidden="true"></span><span>Maintains a premium finish.</span></li>
-                </ul>
-              </div>
-            </div>
-
-            <!-- Slide 03/04 — Audio / Sound Experience (50-68%) -->
-            <div class="hero-chapter hero-ch-3" data-ch="2">
-              <div class="hero-editorial-grid hero-editorial-split">
-                <div class="hero-accent-block">
-                  <span class="mono-label orange hero-kicker">CAR AUDIO EXPERIENCE</span>
-                  <h2 class="display-home hero-slide-title">FEEL EVERY <span class="accent-word">BEAT</span></h2>
-                  <p class="hero-copy">Transform every journey into an immersive listening experience with premium automotive audio upgrades.</p>
-                </div>
-                <ul class="hero-highlights" aria-label="Car audio upgrade highlights">
-                  <li><span class="hero-hl-dot" aria-hidden="true"></span><span>Rich and balanced sound.</span></li>
-                  <li><span class="hero-hl-dot" aria-hidden="true"></span><span>Powerful bass experience.</span></li>
-                  <li><span class="hero-hl-dot" aria-hidden="true"></span><span>Premium in-car audio upgrades.</span></li>
-                </ul>
-              </div>
-            </div>
-
-            <!-- Slide 04/04 — Services & Products CTA (80-100%) -->
-            <div class="hero-chapter hero-ch-4" data-ch="3">
-              <div class="hero-ch4-top">
-                <div class="hero-accent-block">
-                  <h2 class="display-home hero-slide-title">MORE THAN <span class="accent-word">ACCESSORIES</span></h2>
-                </div>
-              </div>
-
-              <div class="hero-ch4-bottom">
-                <div class="hero-ch4-actions">
-                  <a href="#/services" class="btn btn-primary" data-scroll-target="services">EXPLORE OUR SERVICES</a>
-                  <a href="#/shop" class="btn btn-outline-orange">VIEW PRODUCTS</a>
-                </div>
-              </div>
-            </div>
+          <!-- Top-Left Live Telemetry HUD -->
+          <div class="hero-hud" aria-live="off">
+            <span class="hero-hud-dot" aria-hidden="true"></span>
+            <span id="hero-hud-step" class="mono-label">${escapeHtml(CFG.heroShowcase.stages[0].hud)}</span>
+            <span class="hero-hud-sep" aria-hidden="true">&middot;</span>
+            <span id="hero-hud-pct" class="mono-label orange">00%</span>
           </div>
 
-          <!-- Persistent continuous service ticker visible from frame 1 through final frame -->
-          <div class="hero-marquee hero-persistent-marquee" role="region" aria-label="Featured service categories">
-            <div class="hero-marquee-track">
-              ${[0, 1]
+          <!-- 5 Stage Story Overlays -->
+          <div class="hero-chapters">
+            ${CFG.heroShowcase.stages
+              .map((st, idx) => {
+                const headingTag = idx === 0 ? "h1" : "h2";
+                const headingAttrs = idx === 0 ? ' data-page-heading tabindex="-1"' : "";
+                const headlineHtml = st.inline
+                  ? `${escapeHtml(st.line1)} <span class="hero-accent-highlight">${escapeHtml(st.accent)}</span>`
+                  : `<span class="hero-line">${escapeHtml(st.line1)}</span><span class="hero-line"><span class="hero-accent-highlight">${escapeHtml(st.accent)}</span></span>`;
+                const linksHtml =
+                  st.id === "05"
+                    ? `<div class="hero-stage-links">
+                         <a href="#/services" class="text-link-orange" data-scroll-target="services" data-cursor="VIEW">EXPLORE SERVICES &rarr;</a>
+                         <a href="#/shop" class="text-link-orange" data-cursor="VIEW">VIEW PRODUCTS &rarr;</a>
+                       </div>`
+                    : "";
+                return `
+                  <div class="hero-stage-copy is-${escapeHtml(st.align)} ${idx === 0 ? "is-active" : ""}" data-hero-stage="${idx}">
+                    <span class="hero-stage-kicker mono-label">
+                      <span class="hero-kicker-bar" aria-hidden="true"></span>
+                      <span>${escapeHtml(st.code)}</span>
+                    </span>
+                    <${headingTag} class="display-home hero-stage-title"${headingAttrs}>${headlineHtml}</${headingTag}>
+                    <p class="hero-stage-sub">${escapeHtml(st.subcopy)}</p>
+                    ${linksHtml}
+                  </div>`;
+              })
+              .join("")}
+          </div>
+
+          <!-- Subtle Scroll Cue (fades out once scrolled) -->
+          <div id="hero-scroll-hint" class="hero-scroll-hint">
+            <span class="mono-label">SCROLL TO WASH</span>
+            <span class="hero-scroll-line"></span>
+          </div>
+
+          <!-- Bottom-Center Floating Stage Navigation Dock -->
+          <div class="hero-dock" role="region" aria-label="Showcase stage navigation">
+            <div class="hero-dock-steps" role="tablist" aria-label="Detailing stages">
+              ${CFG.heroShowcase.stages
                 .map(
-                  (dupIdx) => `
-                <div class="hero-marquee-group" ${dupIdx === 1 ? 'aria-hidden="true"' : ""}>
-                  <button type="button" class="marquee-cat-btn" data-marquee-cat="ppf" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>PPF</button>
-                  <button type="button" class="marquee-cat-btn" data-marquee-cat="ceramic" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>CERAMIC</button>
-                  <button type="button" class="marquee-cat-btn" data-marquee-cat="4x4" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>4X4</button>
-                  <button type="button" class="marquee-cat-btn" data-marquee-cat="audio" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>AUDIO</button>
-                  <button type="button" class="marquee-cat-btn" data-marquee-cat="wheels" ${dupIdx === 1 ? 'tabindex="-1"' : ""}>WHEELS</button>
-                </div>`
+                  (st, idx) => `
+                  <button type="button"
+                          class="hero-dock-step ${idx === 0 ? "is-active" : ""}"
+                          data-hero-jump-idx="${idx}"
+                          role="tab"
+                          aria-selected="${idx === 0 ? "true" : "false"}"
+                          aria-label="Jump to stage ${idx + 1}: ${escapeHtml(st.dockLabel)}">
+                    <span class="hero-dock-dot" aria-hidden="true"></span>
+                    <span class="hero-dock-label">${escapeHtml(st.dockLabel)}</span>
+                  </button>`
                 )
                 .join("")}
             </div>
-          </div>
-
-          <div id="hero-scroll-hint" class="hero-scroll-hint">
-            <span class="mono-label">SCROLL</span>
-            <span class="hero-scroll-line"></span>
+            <button type="button" class="hero-dock-cta" data-open-booking-drawer data-cursor="BOOK">
+              <span>BOOK A DETAIL</span>
+              <span aria-hidden="true">&rarr;</span>
+            </button>
           </div>
 
           <div class="stage-progress-track" aria-hidden="true">
@@ -1139,7 +1305,7 @@
       <section id="section-statement" class="statement-section" aria-label="The Hunterz Experience">
         <div class="statement-visual-layer" aria-hidden="true">
           <div class="exp-media-left">
-            <img src="assets/images/services/ppf.png" alt="" loading="lazy" />
+            <img src="assets/images/services/ppf-pro.jpg" alt="" loading="lazy" />
           </div>
           <div class="exp-media-right">
             <img src="assets/images/services/interior.png" alt="" loading="lazy" />
@@ -1297,7 +1463,7 @@
                     src: srv.image,
                     alt: srv.alt,
                     fallbackName: srv.name,
-                    lazy: true
+                    lazy: false
                   })}
                 </div>
 
@@ -1561,27 +1727,7 @@
       };
 
       const heroGal = document.getElementById("rm-hero-gallery");
-      if (heroGal) {
-        const chapterIndices = [
-          0,
-          Math.round((CFG.frames.hero.count - 1) * 0.35),
-          Math.round((CFG.frames.hero.count - 1) * 0.65),
-          CFG.frames.hero.count - 1
-        ];
-        const labels = ["ARRIVAL", "PROTECTION", "STYLE", "COMPLETE BUILD"];
-        heroGal.innerHTML = chapterIndices
-          .map(
-            (idx, i) => `
-          <div class="rm-frame-card">
-            <canvas class="rm-frame-canvas" data-rm-kind="hero" data-rm-idx="${idx}" aria-label="Hunterz hero chapter ${i + 1}"></canvas>
-            <span class="mono-label orange">${labels[i]}</span>
-          </div>`
-          )
-          .join("");
-        heroGal.querySelectorAll(".rm-frame-canvas").forEach((c) => {
-          renderReducedCardCanvas(c, "hero", Number(c.getAttribute("data-rm-idx")));
-        });
-      }
+      void heroGal;
 
       const disGal = document.getElementById("rm-dismantle-gallery");
       if (disGal) {
@@ -1632,34 +1778,27 @@
       );
       accObs.observe(accordionEl);
       setupServicesAccordion(accordionEl);
+      accordionEl.querySelectorAll(".service-slide-media img").forEach((img) => {
+        if (typeof img.decode === "function") {
+          if (img.complete) img.decode().catch(() => {});
+          else img.addEventListener("load", () => img.decode().catch(() => {}), { once: true });
+        }
+      });
     }
 
-    // 2b. Marquee category clickable navigation -> existing services
-    document.querySelectorAll("[data-marquee-cat]").forEach((btn) => {
+    // 2b. Hero dock jump buttons -> smooth scroll to stage position
+    document.querySelectorAll("[data-hero-jump-idx]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const cat = btn.getAttribute("data-marquee-cat");
-        const slideMap = { ppf: 0, ceramic: 1, wheels: 2, "4x4": 3 };
-        if (cat === "audio") {
-          const audioRow = document.getElementById("service-audio");
-          scrollToWithNavOffset(audioRow || document.getElementById("section-services"));
-          if (audioRow) {
-            audioRow.classList.add("is-target-highlight");
-            window.setTimeout(() => audioRow.classList.remove("is-target-highlight"), 1400);
-          }
-          return;
-        }
-        const idx = slideMap[cat];
-        const acc = document.getElementById("services-accordion");
-        if (acc && typeof idx === "number") {
-          acc.dataset.hoverLockUntil = String(Date.now() + 1300);
-          const slides = acc.querySelectorAll(".service-slide");
-          slides.forEach((s, i) => {
-            const active = i === idx;
-            s.classList.toggle("is-open", active);
-            s.setAttribute("aria-expanded", active ? "true" : "false");
-          });
-          scrollToWithNavOffset(acc);
-        }
+        const idx = Number(btn.getAttribute("data-hero-jump-idx"));
+        const stageCfg = CFG.heroShowcase.stages[idx];
+        const heroWrap = document.getElementById("section-hero");
+        if (!stageCfg || !heroWrap) return;
+        const stageEl = heroWrap.querySelector(".sticky-stage");
+        const stageH = stageEl ? stageEl.offsetHeight : window.innerHeight;
+        const padTop = parseFloat(window.getComputedStyle(heroWrap).paddingTop) || 0;
+        const span = Math.max(1, heroWrap.offsetHeight - padTop - stageH);
+        const targetTop = Math.max(0, heroWrap.getBoundingClientRect().top + window.scrollY + stageCfg.jumpProgress * span);
+        smoothScrollToY(targetTop);
       });
     });
 
@@ -1861,10 +2000,15 @@
     const heroWrapper = document.getElementById("section-hero");
     const heroStage = heroWrapper ? heroWrapper.querySelector(".sticky-stage") : null;
     const heroCanvas = document.getElementById("hero-canvas");
+    const heroVideo = document.getElementById("hero-video");
     const heroProgressFill = document.getElementById("hero-progress-fill");
     const heroScrollHint = document.getElementById("hero-scroll-hint");
     const heroCurtain = document.getElementById("hero-curtain");
-    const heroChapters = Array.from(document.querySelectorAll(".hero-chapter"));
+    const heroHudStep = document.getElementById("hero-hud-step");
+    const heroHudPct = document.getElementById("hero-hud-pct");
+    const heroStageCopies = Array.from(document.querySelectorAll(".hero-stage-copy"));
+    const heroDockSteps = Array.from(document.querySelectorAll(".hero-dock-step"));
+    const heroStagesCfg = CFG.heroShowcase.stages;
 
     const dismantleWrapper = document.getElementById("section-dismantle");
     const dismantleStage = dismantleWrapper ? dismantleWrapper.querySelector(".sticky-stage") : null;
@@ -1881,6 +2025,7 @@
     let heroCurrent = 0;
     let heroLastDrawn = -1;
     let heroLastDrawnExact = false;
+    let lastTickMs = performance.now();
     let dismantleCurrent = CFG.frames.dismantle.reverse ? CFG.frames.dismantle.count - 1 : 0;
     let dismantleLastDrawn = -1;
     let dismantleLastDrawnExact = false;
@@ -1888,6 +2033,7 @@
     let lastSeenFrameTick = -1;
     let wasMobileView = window.innerWidth < CFG.frames.mobileBreakpoint;
     let lastHeroProgress = -1;
+    let lastHeroStageIdx = -1;
     let lastStProgress = -1;
     let lastDisProgress = -1;
     let lastCalloutMask = -1;
@@ -1904,61 +2050,144 @@
     window.addEventListener("resize", onResize);
     window.addEventListener("orientationchange", onResize);
 
-    function tick() {
+    function tick(nowMs) {
       if (!homeEffectsActive) {
         window.removeEventListener("resize", onResize);
         window.removeEventListener("orientationchange", onResize);
         return;
       }
 
+      const ts = nowMs || performance.now();
+      const dt = clamp((ts - lastTickMs) / 1000, 0.001, 0.05);
+      lastTickMs = ts;
+
       const vh = window.innerHeight;
       const isMobileView = window.innerWidth < CFG.frames.mobileBreakpoint;
       const framesUpdated = frameLoadedTick !== lastSeenFrameTick;
       lastSeenFrameTick = frameLoadedTick;
 
-      // 1. Unified Hero Scroll-Scrubbed Canvas (skip work when far offscreen after first paint)
+      // 1. Scroll-controlled b1.mp4 + f1/ frame sequence Hero Canvas
       if (heroWrapper && heroCanvas) {
         const heroRect = heroWrapper.getBoundingClientRect();
         const heroNear = forceRedraw || (heroRect.bottom > -120 && heroRect.top < vh + 120);
         if (heroNear) {
           const heroStageH = heroStage ? heroStage.offsetHeight : vh;
-          const denom = Math.max(1, heroWrapper.offsetHeight - heroStageH);
-          const progress = clamp(-heroRect.top / denom, 0, 1);
-          const targetFrame = progress * (CFG.frames.hero.count - 1);
-          const lerp = isMobileView ? 0.22 : 0.15;
-          heroCurrent =
-            Math.abs(targetFrame - heroCurrent) < 0.05
-              ? targetFrame
-              : heroCurrent + (targetFrame - heroCurrent) * lerp;
-          const roundedHero = Math.round(heroCurrent);
+          const padTop = parseFloat(window.getComputedStyle(heroWrapper).paddingTop) || 0;
+          const denom = Math.max(1, heroWrapper.offsetHeight - padTop - heroStageH);
+          const targetProgress = clamp(-heroRect.top / denom, 0, 1);
 
-          const needHeroUpgrade = framesUpdated && !heroLastDrawnExact && framePool.heroLoaded[roundedHero];
-          if (roundedHero !== heroLastDrawn || forceRedraw || needHeroUpgrade) {
-            const img = findNearestLoadedImage("hero", roundedHero);
-            if (img) {
-              drawFrameToCanvas(heroCanvas, img);
-              heroLastDrawn = roundedHero;
-              heroLastDrawnExact = Boolean(framePool.heroLoaded[roundedHero]);
+          // Frame-rate-independent exponential damping (responsive & silky at 60/120/144Hz)
+          const dampAlpha = 1 - Math.exp(-10 * dt);
+          heroCurrent =
+            Math.abs(targetProgress - heroCurrent) < 0.0003
+              ? targetProgress
+              : heroCurrent + (targetProgress - heroCurrent) * dampAlpha;
+
+          const totalHeroFrames = Math.max(1, CFG.frames.hero.count);
+          const targetFrameIdx = clamp(Math.round(heroCurrent * (totalHeroFrames - 1)), 0, totalHeroFrames - 1);
+          const needHeroUpgrade = framesUpdated && !heroLastDrawnExact && framePool.heroLoaded[targetFrameIdx];
+
+          if (targetFrameIdx !== heroLastDrawn || forceRedraw || needHeroUpgrade) {
+            const frameImg = findNearestLoadedImage("hero", targetFrameIdx);
+            if (frameImg) {
+              renderHeroVideoFrame(heroCanvas, frameImg);
+              heroLastDrawn = targetFrameIdx;
+              heroLastDrawnExact = Boolean(framePool.heroLoaded[targetFrameIdx]);
+            } else if (heroVideo && heroVideo.readyState >= 2) {
+              renderHeroVideoFrame(heroCanvas, heroVideo);
+              heroLastDrawn = targetFrameIdx;
+              heroLastDrawnExact = false;
             }
           }
 
-          if (Math.abs(progress - lastHeroProgress) > 0.0008 || forceRedraw) {
-            lastHeroProgress = progress;
-            if (heroProgressFill) heroProgressFill.style.transform = `scaleX(${progress})`;
-            if (heroScrollHint) heroScrollHint.classList.toggle("is-hidden", progress > 0.04);
+          // Keep hidden backing b1.mp4 video element gently synced to scroll position
+          if (heroVideo && heroVideo.readyState >= 2 && !heroVideo.seeking && Number.isFinite(heroVideo.duration) && heroVideo.duration > 0) {
+            const targetTime = heroCurrent * heroVideo.duration;
+            if (Math.abs(heroVideo.currentTime - targetTime) > 0.25) {
+              try {
+                heroVideo.currentTime = targetTime;
+              } catch {}
+            }
+          }
 
-            // Fade cleanly to black over final transition into Statement
-            if (heroCurtain) {
-              const fadeStart = CFG.sections.heroFadeOutStart;
-              const fadeAlpha = progress >= fadeStart ? clamp((progress - fadeStart) / (1 - fadeStart), 0, 1) : 0;
-              heroCurtain.style.opacity = String(isMobileView ? fadeAlpha * 0.55 : fadeAlpha * 0.85);
+          if (Math.abs(heroCurrent - lastHeroProgress) > 0.0003 || forceRedraw) {
+            lastHeroProgress = heroCurrent;
+            if (heroProgressFill) heroProgressFill.style.transform = `scaleX(${heroCurrent})`;
+            if (heroScrollHint) heroScrollHint.classList.toggle("is-hidden", heroCurrent > 0.03);
+            if (heroHudPct) {
+              heroHudPct.textContent = String(Math.round(heroCurrent * 100)).padStart(2, "0") + "%";
             }
 
-            // Chapters (desktop + mobile)
-            CFG.sections.heroChapters.forEach((ch, idx) => {
-              const visible = progress >= ch.start && progress <= ch.end;
-              if (heroChapters[idx]) heroChapters[idx].classList.toggle("is-active", visible);
+            // Seamless fade transition from frame 290 into #section-statement
+            if (heroCurtain) {
+              const fadeStart = CFG.sections.heroFadeOutStart;
+              const fadeAlpha = heroCurrent >= fadeStart ? smootherstep01((heroCurrent - fadeStart) / Math.max(0.001, 1 - fadeStart)) : 0;
+              heroCurtain.style.opacity = String(fadeAlpha * 0.92);
+            }
+
+            // Continuous scroll-linked opacity & vertical glide envelopes per stage
+            let activeIdx = 0;
+            let bestOp = -1;
+            heroStagesCfg.forEach((st, idx) => {
+              const el = heroStageCopies[idx];
+              const pStart = st.peakStart != null ? st.peakStart : st.start;
+              const pEnd = st.peakEnd != null ? st.peakEnd : st.end;
+              let op = 0;
+              let yPx = 18;
+
+              if (heroCurrent >= st.start && heroCurrent <= st.end) {
+                if (heroCurrent < pStart && pStart > st.start) {
+                  const t = smootherstep01((heroCurrent - st.start) / (pStart - st.start));
+                  op = t;
+                  yPx = (1 - t) * 16;
+                } else if (heroCurrent > pEnd && st.end > pEnd) {
+                  const t = smootherstep01((st.end - heroCurrent) / (st.end - pEnd));
+                  op = t;
+                  yPx = -(1 - t) * 12;
+                } else {
+                  op = 1;
+                  yPx = 0;
+                }
+              }
+
+              if (op > bestOp) {
+                bestOp = op;
+                activeIdx = idx;
+              }
+
+              if (el) {
+                el.style.opacity = op.toFixed(3);
+                el.style.transform = `translate3d(0, ${yPx.toFixed(1)}px, 0)`;
+                el.style.pointerEvents = op > 0.35 ? "auto" : "none";
+                el.classList.toggle("is-active", op > 0.35);
+              }
             });
+
+            if (bestOp <= 0.01) {
+              activeIdx = heroStagesCfg.reduce((best, st, idx) => {
+                const center = (st.start + st.end) * 0.5;
+                const bestCenter = (heroStagesCfg[best].start + heroStagesCfg[best].end) * 0.5;
+                return Math.abs(heroCurrent - center) < Math.abs(heroCurrent - bestCenter) ? idx : best;
+              }, 0);
+            }
+
+            if (heroHudStep) {
+              if (heroCurrent < 0.15) {
+                if (heroCurrent < 0.02) heroHudStep.textContent = "STEP 1 / ARRIVAL · LIGHTS OFF";
+                else if (heroCurrent < 0.11) heroHudStep.textContent = "STEP 1 / CEILING LIGHTS ON";
+                else heroHudStep.textContent = "STEP 1 / HEADLIGHTS ON";
+              } else {
+                heroHudStep.textContent = heroStagesCfg[activeIdx].hud;
+              }
+            }
+            if (activeIdx !== lastHeroStageIdx || forceRedraw) {
+              lastHeroStageIdx = activeIdx;
+              heroDockSteps.forEach((el, idx) => {
+                const on = idx === activeIdx;
+                el.classList.toggle("is-active", on);
+                el.setAttribute("aria-selected", on ? "true" : "false");
+              });
+            }
           }
         }
       }
@@ -2331,7 +2560,7 @@
         <a href="#/shop" id="drawer-go-shop" class="btn btn-primary btn-full">Browse Accessories</a>
       `;
       const goShop = document.getElementById("drawer-go-shop");
-      if (goShop) goShop.addEventListener("click", closeCartDrawer);
+      if (goShop) goShop.addEventListener("click", () => closeCartDrawer());
       return;
     }
 
@@ -2348,11 +2577,12 @@
     });
 
     cartDrawerBody.querySelectorAll(".btn-go-checkout, #drawer-view-cart, .cart-item-row a").forEach((link) => {
-      link.addEventListener("click", closeCartDrawer);
+      link.addEventListener("click", () => closeCartDrawer());
     });
   }
 
   function openCartDrawer() {
+    if (bookingDrawer && !bookingDrawer.hidden) closeBookingDrawer(true);
     lastFocusBeforeDrawer = document.activeElement;
     renderCartDrawerContents();
     cartBackdrop.hidden = false;
@@ -2361,11 +2591,295 @@
     cartDrawerClose.focus();
   }
 
-  function closeCartDrawer() {
+  function closeCartDrawer(skipRestoreFocus = false) {
     cartBackdrop.hidden = true;
     cartDrawer.hidden = true;
-    document.body.classList.remove("drawer-open");
-    if (lastFocusBeforeDrawer && typeof lastFocusBeforeDrawer.focus === "function") {
+    if (!bookingDrawer || bookingDrawer.hidden) {
+      document.body.classList.remove("drawer-open");
+    }
+    if (!skipRestoreFocus && lastFocusBeforeDrawer && typeof lastFocusBeforeDrawer.focus === "function") {
+      lastFocusBeforeDrawer.focus();
+    }
+  }
+
+  // ---- Slide-in Quick Booking Drawer ----
+  const bookingState = {
+    size: "hatchSedan",
+    pkgId: "ceramic",
+    name: "",
+    phone: "",
+    vehicle: "",
+    date: (() => {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      return d.toISOString().slice(0, 10);
+    })(),
+    confirmed: null
+  };
+
+  function getSelectedBookingPackage() {
+    const pkgs = CFG.heroShowcase.bookingPackages;
+    return pkgs.find((p) => p.id === bookingState.pkgId) || pkgs[0];
+  }
+
+  function renderBookingDrawerContents() {
+    if (!bookingDrawerBody) return;
+    const pkgs = CFG.heroShowcase.bookingPackages;
+    const selPkg = getSelectedBookingPackage();
+    const estPrice = bookingState.size === "suvPickup" ? selPkg.suvPickup : selPkg.hatchSedan;
+
+    if (bookingState.confirmed) {
+      const c = bookingState.confirmed;
+      const waText =
+        "Hi Hunterz Car Accessories,\n" +
+        "I'd like to confirm my detailing booking:\n" +
+        "Ref: " + c.ref + "\n" +
+        "Name: " + c.name + "\n" +
+        "Phone: +91 " + c.phone + "\n" +
+        "Vehicle: " + c.vehicle + " (" + c.sizeLabel + ")\n" +
+        "Package: " + c.packageName + "\n" +
+        "Estimated Price: " + c.estimate + "\n" +
+        "Preferred Date: " + c.date;
+      bookingDrawerBody.innerHTML = `
+        <div class="booking-confirm-box">
+          <div class="booking-confirm-check" aria-hidden="true">&#10003;</div>
+          <span class="mono-label orange">BOOKING REF #${escapeHtml(c.ref)}</span>
+          <h3 class="display-sub">YOU'RE BOOKED, <span class="accent-word">${escapeHtml(c.firstName.toUpperCase())}.</span></h3>
+          <p class="booking-confirm-note">We've saved your slot details below. Tap below to send directly to our Vijayawada studio on WhatsApp for instant confirmation.</p>
+
+          <div class="booking-summary-list">
+            <div class="booking-summary-row"><span>PACKAGE</span><strong>${escapeHtml(c.packageName)}</strong></div>
+            <div class="booking-summary-row"><span>VEHICLE</span><strong>${escapeHtml(c.vehicle)}</strong></div>
+            <div class="booking-summary-row"><span>CLASS</span><strong>${escapeHtml(c.sizeLabel)}</strong></div>
+            <div class="booking-summary-row"><span>PREFERRED DATE</span><strong>${escapeHtml(c.date)}</strong></div>
+            <div class="booking-summary-row"><span>ESTIMATE</span><strong class="accent-word">${escapeHtml(c.estimate)}</strong></div>
+          </div>
+
+          <a href="${escapeHtml(whatsappUrl(waText))}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-full" data-cursor="BOOK">
+            SEND ON WHATSAPP &rarr;
+          </a>
+          <button type="button" id="booking-another-btn" class="btn btn-ghost btn-full">BOOK ANOTHER SLOT</button>
+        </div>
+      `;
+      const anotherBtn = document.getElementById("booking-another-btn");
+      if (anotherBtn) {
+        anotherBtn.addEventListener("click", () => {
+          bookingState.confirmed = null;
+          renderBookingDrawerContents();
+        });
+      }
+      return;
+    }
+
+    bookingDrawerBody.innerHTML = `
+      <form id="quick-booking-form" class="booking-form" novalidate>
+        <div class="booking-block">
+          <span class="mono-label orange">1 · VEHICLE SIZE</span>
+          <div class="booking-size-toggle" role="radiogroup" aria-label="Vehicle size">
+            <button type="button" class="booking-size-btn ${bookingState.size === "hatchSedan" ? "is-selected" : ""}" data-booking-size="hatchSedan" role="radio" aria-checked="${bookingState.size === "hatchSedan" ? "true" : "false"}">
+              HATCH / SEDAN
+            </button>
+            <button type="button" class="booking-size-btn ${bookingState.size === "suvPickup" ? "is-selected" : ""}" data-booking-size="suvPickup" role="radio" aria-checked="${bookingState.size === "suvPickup" ? "true" : "false"}">
+              SUV / PICKUP
+            </button>
+          </div>
+        </div>
+
+        <div class="booking-block">
+          <span class="mono-label orange">2 · SELECT PACKAGE</span>
+          <div class="booking-pkg-grid" role="radiogroup" aria-label="Service package">
+            ${pkgs
+              .map((pkg) => {
+                const selected = pkg.id === bookingState.pkgId;
+                const price = bookingState.size === "suvPickup" ? pkg.suvPickup : pkg.hatchSedan;
+                return `
+                  <button type="button"
+                          class="booking-pkg-card ${selected ? "is-selected" : ""}"
+                          data-booking-pkg="${escapeHtml(pkg.id)}"
+                          role="radio"
+                          aria-checked="${selected ? "true" : "false"}">
+                    <span class="booking-pkg-name">${escapeHtml(pkg.name)}</span>
+                    <span class="booking-pkg-tag">${escapeHtml(pkg.tag)}</span>
+                    <span class="booking-pkg-price">${escapeHtml(price)}</span>
+                  </button>`;
+              })
+              .join("")}
+          </div>
+        </div>
+
+        <div class="booking-block">
+          <span class="mono-label orange">3 · YOUR DETAILS</span>
+          <div class="booking-fields">
+            <div class="field">
+              <label for="bk-name" class="field-label">Your name</label>
+              <input id="bk-name" type="text" class="input" placeholder="e.g. Karthik Reddy" value="${escapeHtml(bookingState.name)}" required autocomplete="name" />
+              <span class="field-error" id="err-bk-name" aria-live="polite"></span>
+            </div>
+            <div class="field">
+              <label for="bk-phone" class="field-label">Mobile number</label>
+              <div class="input-group">
+                <span class="input-prefix">+91</span>
+                <input id="bk-phone" type="tel" class="input" inputmode="numeric" maxlength="10" placeholder="9876543210" value="${escapeHtml(bookingState.phone)}" required autocomplete="tel-national" />
+              </div>
+              <span class="field-error" id="err-bk-phone" aria-live="polite"></span>
+            </div>
+            <div class="booking-row-2">
+              <div class="field">
+                <label for="bk-vehicle" class="field-label">Vehicle model</label>
+                <input id="bk-vehicle" type="text" class="input" placeholder="e.g. BMW M8 / Thar" value="${escapeHtml(bookingState.vehicle)}" required />
+                <span class="field-error" id="err-bk-vehicle" aria-live="polite"></span>
+              </div>
+              <div class="field">
+                <label for="bk-date" class="field-label">Preferred date</label>
+                <input id="bk-date" type="date" class="input" value="${escapeHtml(bookingState.date)}" required />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="booking-estimate-bar">
+          <div>
+            <span class="mono-label">ESTIMATED STARTING PRICE</span>
+            <p class="booking-estimate-note">No surprises — final quote confirmed before we start.</p>
+          </div>
+          <span class="booking-estimate-price">${escapeHtml(estPrice)}</span>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full" data-cursor="BOOK">CONFIRM BOOKING &rarr;</button>
+        <a href="#/visit" id="booking-visit-link" class="booking-visit-link">Prefer to visit or call? Go to contact &rarr;</a>
+      </form>
+    `;
+
+    bookingDrawerBody.querySelectorAll("[data-booking-size]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        bookingState.size = btn.getAttribute("data-booking-size") || "hatchSedan";
+        renderBookingDrawerContents();
+      });
+    });
+
+    bookingDrawerBody.querySelectorAll("[data-booking-pkg]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        bookingState.pkgId = btn.getAttribute("data-booking-pkg") || "ceramic";
+        renderBookingDrawerContents();
+      });
+    });
+
+    const syncInputs = () => {
+      const n = document.getElementById("bk-name");
+      const ph = document.getElementById("bk-phone");
+      const v = document.getElementById("bk-vehicle");
+      const dt = document.getElementById("bk-date");
+      if (n) bookingState.name = n.value;
+      if (ph) bookingState.phone = ph.value;
+      if (v) bookingState.vehicle = v.value;
+      if (dt) bookingState.date = dt.value;
+    };
+    ["bk-name", "bk-phone", "bk-vehicle", "bk-date"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("input", syncInputs);
+    });
+
+    const visitLink = document.getElementById("booking-visit-link");
+    if (visitLink) {
+      visitLink.addEventListener("click", (e) => {
+        closeBookingDrawer(true);
+        if (currentRoute === "home") {
+          const visitEl = document.getElementById("section-visit");
+          if (visitEl) {
+            e.preventDefault();
+            scrollToWithNavOffset(visitEl);
+          }
+        }
+      });
+    }
+
+    const form = document.getElementById("quick-booking-form");
+    if (form) {
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        syncInputs();
+        const nameEl = document.getElementById("bk-name");
+        const phoneEl = document.getElementById("bk-phone");
+        const vehEl = document.getElementById("bk-vehicle");
+        const errName = document.getElementById("err-bk-name");
+        const errPhone = document.getElementById("err-bk-phone");
+        const errVeh = document.getElementById("err-bk-vehicle");
+
+        if (errName) errName.textContent = "";
+        if (errPhone) errPhone.textContent = "";
+        if (errVeh) errVeh.textContent = "";
+        [nameEl, phoneEl, vehEl].forEach((el) => el && el.classList.remove("is-invalid"));
+
+        let firstInvalid = null;
+        if (!bookingState.name.trim()) {
+          if (errName) errName.textContent = "ENTER YOUR NAME";
+          if (nameEl) nameEl.classList.add("is-invalid");
+          firstInvalid = firstInvalid || nameEl;
+        }
+        if (!STORE.validateMobile(bookingState.phone)) {
+          if (errPhone) errPhone.textContent = "ENTER A VALID 10-DIGIT NUMBER";
+          if (phoneEl) phoneEl.classList.add("is-invalid");
+          firstInvalid = firstInvalid || phoneEl;
+        }
+        if (!bookingState.vehicle.trim()) {
+          if (errVeh) errVeh.textContent = "ENTER VEHICLE MAKE & MODEL";
+          if (vehEl) vehEl.classList.add("is-invalid");
+          firstInvalid = firstInvalid || vehEl;
+        }
+        if (firstInvalid) {
+          firstInvalid.focus();
+          return;
+        }
+
+        const cleanPhone = STORE.normalizeMobile(bookingState.phone);
+        const ref = "HZ-" + String(Date.now()).slice(-6);
+        const sizeLabel = bookingState.size === "suvPickup" ? "SUV / Pickup" : "Hatchback / Sedan";
+        const pkg = getSelectedBookingPackage();
+        const estimate = bookingState.size === "suvPickup" ? pkg.suvPickup : pkg.hatchSedan;
+
+        bookingState.confirmed = {
+          ref,
+          name: bookingState.name.trim(),
+          firstName: bookingState.name.trim().split(/\s+/)[0] || "DRIVER",
+          phone: cleanPhone,
+          vehicle: bookingState.vehicle.trim(),
+          date: bookingState.date || "Flexible",
+          sizeLabel,
+          packageName: pkg.name,
+          estimate
+        };
+
+        try {
+          const list = JSON.parse(sessionStorage.getItem("hunterz_quick_bookings") || "[]");
+          list.push(bookingState.confirmed);
+          sessionStorage.setItem("hunterz_quick_bookings", JSON.stringify(list));
+        } catch {}
+
+        renderBookingDrawerContents();
+      });
+    }
+  }
+
+  function openBookingDrawer() {
+    if (!bookingDrawer || !bookingBackdrop) return;
+    if (!cartDrawer.hidden) closeCartDrawer(true);
+    closeMobileMenu();
+    lastFocusBeforeDrawer = document.activeElement;
+    renderBookingDrawerContents();
+    bookingBackdrop.hidden = false;
+    bookingDrawer.hidden = false;
+    document.body.classList.add("drawer-open");
+    if (bookingDrawerClose) bookingDrawerClose.focus();
+  }
+
+  function closeBookingDrawer(skipRestoreFocus = false) {
+    if (!bookingDrawer || !bookingBackdrop) return;
+    bookingBackdrop.hidden = true;
+    bookingDrawer.hidden = true;
+    if (cartDrawer.hidden) {
+      document.body.classList.remove("drawer-open");
+    }
+    if (!skipRestoreFocus && lastFocusBeforeDrawer && typeof lastFocusBeforeDrawer.focus === "function") {
       lastFocusBeforeDrawer.focus();
     }
   }
@@ -3916,6 +4430,7 @@
     }
 
     stopHomeEffects();
+    stopSmoothScroll();
     closeMobileMenu();
 
     const homeSectionAlias = {
@@ -4016,8 +4531,22 @@
   window.addEventListener("hashchange", resolveRoute);
 
   navCartBtn.addEventListener("click", openCartDrawer);
-  cartDrawerClose.addEventListener("click", closeCartDrawer);
-  cartBackdrop.addEventListener("click", closeCartDrawer);
+  cartDrawerClose.addEventListener("click", () => closeCartDrawer());
+  cartBackdrop.addEventListener("click", () => closeCartDrawer());
+  if (bookingDrawerClose) bookingDrawerClose.addEventListener("click", () => closeBookingDrawer());
+  if (bookingBackdrop) bookingBackdrop.addEventListener("click", () => closeBookingDrawer());
+  if (navBookBtn) {
+    navBookBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      openBookingDrawer();
+    });
+  }
+  document.addEventListener("click", (e) => {
+    const openBtn = e.target.closest("[data-open-booking-drawer]");
+    if (!openBtn) return;
+    e.preventDefault();
+    openBookingDrawer();
+  });
   navMenuBtn.addEventListener("click", openMobileMenu);
   mobileMenuClose.addEventListener("click", closeMobileMenu);
   if (mobileMenu) {
@@ -4027,7 +4556,7 @@
   }
 
   backToTopBtn.addEventListener("click", () => {
-    window.scrollTo({ top: 0, behavior: reducedMotionQuery.matches ? "auto" : "smooth" });
+    smoothScrollToY(0);
   });
 
   const floatingHomeBtn = document.getElementById("floating-home");
@@ -4035,7 +4564,7 @@
     floatingHomeBtn.addEventListener("click", (e) => {
       if (currentRoute === "home" && (window.location.hash === "#/" || !window.location.hash)) {
         e.preventDefault();
-        window.scrollTo({ top: 0, behavior: reducedMotionQuery.matches ? "auto" : "smooth" });
+        smoothScrollToY(0);
       }
     });
   }
@@ -4069,13 +4598,20 @@
     }
   });
 
-  // Escape & Focus trap for Cart Drawer + Mobile Menu
+  // Escape & Focus trap for Cart Drawer, Booking Drawer + Mobile Menu
   document.addEventListener("keydown", (e) => {
+    const activeDrawer =
+      bookingDrawer && !bookingDrawer.hidden
+        ? bookingDrawer
+        : !cartDrawer.hidden
+          ? cartDrawer
+          : null;
     if (e.key === "Escape") {
-      if (!cartDrawer.hidden) closeCartDrawer();
+      if (bookingDrawer && !bookingDrawer.hidden) closeBookingDrawer();
+      else if (!cartDrawer.hidden) closeCartDrawer();
       else if (!mobileMenu.hidden) closeMobileMenu();
-    } else if (e.key === "Tab" && !cartDrawer.hidden) {
-      const focusables = cartDrawer.querySelectorAll('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])');
+    } else if (e.key === "Tab" && activeDrawer) {
+      const focusables = activeDrawer.querySelectorAll('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])');
       if (focusables.length === 0) return;
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
@@ -4098,6 +4634,7 @@
   // ---- Boot ----
   updateMotionClasses();
   initCustomCursor();
+  initSmoothScroll();
   syncGlobalChrome();
   resolveRoute();
 })();

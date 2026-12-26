@@ -13,17 +13,15 @@ window.HUNTERZ_CONFIG = {
     copyright: "Copyright © 2026 Hunterz Car Accessories."
   },
 
-  // Scroll-scrubbed frame sequences (prepared in Step 1)
+  // Scroll-scrubbed frame sequences
   frames: {
     mobileBreakpoint: 768,
-    preloadBatchHero: 40, // Load hero frames 1..40 before revealing home page
+    preloadBatchHero: 24, // Load initial hero frames + evenly spaced anchors before revealing home page
     hero: {
-      count: 384,
+      videoSrc: "b1.mp4",
+      count: 290,
       clips: [
-        { dir: "f2", count: 96, prefix: "ezgif-frame-", pad: 3, ext: "jpg" },
-        { dir: "f3", count: 96, prefix: "ezgif-frame-", pad: 3, ext: "jpg" },
-        { dir: "f4", count: 96, prefix: "ezgif-frame-", pad: 3, ext: "jpg" },
-        { dir: "f5", count: 96, prefix: "ezgif-frame-", pad: 3, ext: "jpg" }
+        { dir: "f1", count: 290, prefix: "ezgif-frame-", pad: 3, ext: "jpg" }
       ]
     },
     dismantle: {
@@ -40,15 +38,9 @@ window.HUNTERZ_CONFIG = {
 
   // Pinned section heights & chapter scroll ranges (0..1)
   sections: {
-    heroHeightVh: 600,
+    heroHeightVh: 650,
     dismantleHeightVh: 350,
-    heroFadeOutStart: 0.95,
-    heroChapters: [
-      { id: "01", start: 0.00, end: 0.12 },
-      { id: "02", start: 0.22, end: 0.40 },
-      { id: "03", start: 0.50, end: 0.68 },
-      { id: "04", start: 0.80, end: 1.00 }
-    ],
+    heroFadeOutStart: 0.94,
     // Dismantle callouts appear sequentially after 70% progress
     dismantleCalloutsStart: 0.70,
     // Coordinates are percentages of the rendered wheel frame canvas (desktop stage)
@@ -92,6 +84,124 @@ window.HUNTERZ_CONFIG = {
     ]
   },
 
+  // Scroll-driven 5-stage detailing & protection hero showcase (b1.mp4 + f1 frames)
+  heroShowcase: {
+    videoSrc: "b1.mp4",
+    poster: "f1/ezgif-frame-001.jpg",
+    stages: [
+      {
+        id: "01",
+        code: "01 / ARRIVAL",
+        hud: "STEP 1 / ARRIVAL",
+        dockLabel: "DIRTY",
+        align: "left",
+        start: 0.00,
+        peakStart: 0.00,
+        peakEnd: 0.11,
+        end: 0.15,
+        jumpProgress: 0.00,
+        line1: "BRING IT",
+        accent: "DIRTY.",
+        inline: true,
+        subcopy: "We'll take it from here."
+      },
+      {
+        id: "02",
+        code: "02 / DECON & WASH",
+        hud: "STEP 2 / WASH",
+        dockLabel: "WASH",
+        align: "right",
+        start: 0.16,
+        peakStart: 0.20,
+        peakEnd: 0.36,
+        end: 0.40,
+        jumpProgress: 0.26,
+        line1: "SCROLL TO",
+        accent: "WASH IT.",
+        inline: false,
+        subcopy: "Hand wash, clay, decon. All by hand."
+      },
+      {
+        id: "03",
+        code: "03 / INSPECT",
+        hud: "STEP 3 / INSPECT",
+        dockLabel: "INSPECT",
+        align: "left",
+        start: 0.41,
+        peakStart: 0.45,
+        peakEnd: 0.58,
+        end: 0.62,
+        jumpProgress: 0.51,
+        line1: "LOOK",
+        accent: "CLOSER.",
+        inline: true,
+        subcopy: "Under a bright light, every swirl shows."
+      },
+      {
+        id: "04",
+        code: "04 / POLISH & CERAMIC",
+        hud: "STEP 4 / POLISH & CERAMIC",
+        dockLabel: "GLASS",
+        align: "right",
+        start: 0.63,
+        peakStart: 0.67,
+        peakEnd: 0.78,
+        end: 0.82,
+        jumpProgress: 0.77,
+        line1: "SWIRLS OUT.",
+        accent: "GLASS ON.",
+        inline: false,
+        subcopy: "Polish lifts them. Ceramic & PPF seals them in."
+      },
+      {
+        id: "05",
+        code: "05 / PICK UP",
+        hud: "STEP 5 / PICK UP",
+        dockLabel: "READY",
+        align: "left",
+        start: 0.83,
+        peakStart: 0.87,
+        peakEnd: 1.00,
+        end: 1.00,
+        jumpProgress: 0.94,
+        line1: "KEYS BACK.",
+        accent: "JAW DROPS.",
+        inline: false,
+        subcopy: "Book your slot. You'll know the price before we start."
+      }
+    ],
+    bookingPackages: [
+      {
+        id: "detailing",
+        name: "Car Detailing",
+        tag: "DEEP DECON & POLISH",
+        hatchSedan: "from ₹2,500",
+        suvPickup: "from ₹4,000"
+      },
+      {
+        id: "ceramic",
+        name: "Ceramic Coating",
+        tag: "HYDROPHOBIC GLOSS SHIELD",
+        hatchSedan: "from ₹12,000",
+        suvPickup: "from ₹18,000"
+      },
+      {
+        id: "ppf",
+        name: "Paint Protection Film (PPF)",
+        tag: "SELF-HEALING ARMOR",
+        hatchSedan: "from ₹55,000",
+        suvPickup: "from ₹85,000"
+      },
+      {
+        id: "makeover",
+        name: "Full Studio Build",
+        tag: "DETAIL + PROTECTION + MODS",
+        hatchSedan: "from ₹25,000",
+        suvPickup: "from ₹60,000"
+      }
+    ]
+  },
+
   // Real studio images
   images: {
     shopfront: "assets/images/shopfront.jpg"
@@ -109,8 +219,8 @@ window.HUNTERZ_CONFIG = {
       startingFrom: "from ₹55,000",
       suits: "ALL VEHICLES",
       // Real photo from hunterzcaraccessories.com
-      image: "assets/images/services/ppf.png",
-      alt: "Paint protection film being applied at Hunterz Car Accessories"
+      image: "assets/images/services/ppf-pro.jpg",
+      alt: "Gloved detailing professional applying transparent paint protection film with a squeegee at Hunterz Car Accessories"
     },
     {
       num: "02",
@@ -122,8 +232,8 @@ window.HUNTERZ_CONFIG = {
       startingFrom: "from ₹12,000",
       suits: "NEW & USED CARS",
       // Real photo from hunterzcaraccessories.com
-      image: "assets/images/services/ceramic.png",
-      alt: "Ceramic coating application on paintwork at Hunterz Car Accessories"
+      image: "assets/images/services/ceramic-pro.jpg",
+      alt: "Detailing specialist applying ceramic coating with a microfiber applicator block onto glossy black paintwork at Hunterz Car Accessories"
     },
     {
       num: "03",
@@ -135,8 +245,8 @@ window.HUNTERZ_CONFIG = {
       startingFrom: "from ₹20,000",
       suits: "HATCH · SEDAN · SUV",
       // Real photo from hunterzcaraccessories.com
-      image: "assets/images/services/alloys.png",
-      alt: "Alloy wheels display wall at Hunterz Car Accessories"
+      image: "assets/images/services/alloys-pro.jpg",
+      alt: "Forged satin-black diamond-cut alloy wheel with performance tyre, drilled brake rotor and burnt-orange caliper at Hunterz Car Accessories"
     },
     {
       num: "04",
@@ -148,8 +258,8 @@ window.HUNTERZ_CONFIG = {
       startingFrom: "from ₹60,000",
       suits: "4×4 & PICKUPS",
       // Real photo from hunterzcaraccessories.com
-      image: "assets/images/services/4x4.png",
-      alt: "Modified 4x4 pickup built by Hunterz Car Accessories"
+      image: "assets/images/services/4x4-pro.jpg",
+      alt: "Modified lifted matte-black 4x4 pickup with steel winch bullbar, snorkel, roof LED bar and mud-terrain tyres at Hunterz Car Accessories"
     },
     {
       num: "05",
@@ -174,8 +284,8 @@ window.HUNTERZ_CONFIG = {
       startingFrom: "from ₹500",
       suits: "ALL MAKES",
       // Real photo from hunterzcaraccessories.com
-      image: "assets/images/services/accessories.jpg",
-      alt: "Automotive accessories installed at Hunterz Car Accessories",
+      image: "assets/images/shopfront.jpg",
+      alt: "Hunterz Car Accessories studio showroom in Vijayawada",
       shopLink: "#/shop",
       shopLinkLabel: "Shop accessories online →"
     },

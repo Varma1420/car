@@ -82,16 +82,189 @@
     }
   } catch { }
 
-  // Frame caches (c1.mp4 + f1 frames for hero; dismantle sequence for wheel section)
+  // Frame caches (v1/b1 -> v2/b2 LRU ImageBitmap cache for hero; dismantle sequence for wheel section)
   let frameLoadedTick = 0;
+  let heroScrollTrigger = null;
+  const heroCache = {
+    map: new Map(), // index -> { bmp, lastUsed }
+    inFlight: new Set(),
+    pinned: new Set(),
+    activeLoads: 0,
+    pendingQueue: [],
+    focusIdx: 0
+  };
   const framePool = {
     isMobile: window.innerWidth < CFG.frames.mobileBreakpoint,
-    hero: new Array(CFG.frames.hero.count),
-    heroLoaded: new Array(CFG.frames.hero.count).fill(false),
     dismantle: new Array(CFG.frames.dismantle.count),
     dismantleLoaded: new Array(CFG.frames.dismantle.count).fill(false),
     streamingStarted: false
   };
+
+  function getHeroMaxCacheSize() {
+    return window.innerWidth < CFG.frames.mobileBreakpoint ? 44 : 88;
+  }
+
+  function getHeroDecodeWidth() {
+    if (window.innerWidth < CFG.frames.mobileBreakpoint) return 854;
+    return Math.min(1440, Math.round(window.innerWidth * Math.min(window.devicePixelRatio || 1, 1.5)));
+  }
+
+  function buildHeroPinnedAnchors() {
+    heroCache.pinned.clear();
+    const total = CFG.frames.hero.count;
+    const n1 = CFG.frames.hero.clips[0].count;
+    const bridge = CFG.frames.hero.bridgeFrames || 14;
+    const pin = (idx) => {
+      if (idx >= 0 && idx < total) heroCache.pinned.add(idx);
+    };
+    // Opening frames, shutter bridge overlap, and closing hero frame
+    for (let i = 0; i <= 5; i++) pin(i);
+    for (let i = n1 - bridge; i < n1; i += 4) pin(i);
+    pin(n1 - 1);
+    for (let i = n1; i < n1 + bridge; i += 4) pin(i);
+    pin(total - 1);
+    // Evenly spaced anchors across both videos (guarantees zero blank frames during fast jumps)
+    for (let i = 0; i < total; i += 24) pin(i);
+  }
+  buildHeroPinnedAnchors();
+
+  function clearHeroCache() {
+    heroCache.map.forEach((entry) => {
+      if (entry && entry.bmp && typeof entry.bmp.close === "function") {
+        try { entry.bmp.close(); } catch { }
+      }
+    });
+    heroCache.map.clear();
+    heroCache.inFlight.clear();
+    heroCache.pendingQueue.length = 0;
+  }
+
+  function evictDistantHeroFrames(focusIdx) {
+    const maxEntries = getHeroMaxCacheSize();
+    if (heroCache.map.size <= maxEntries) return;
+    const candidates = [];
+    heroCache.map.forEach((entry, idx) => {
+      if (!heroCache.pinned.has(idx)) {
+        candidates.push({ idx, dist: Math.abs(idx - focusIdx), lastUsed: entry.lastUsed });
+      }
+    });
+    candidates.sort((a, b) => (b.dist - a.dist) || (a.lastUsed - b.lastUsed));
+    let i = 0;
+    while (heroCache.map.size > maxEntries && i < candidates.length) {
+      const victimIdx = candidates[i++].idx;
+      const entry = heroCache.map.get(victimIdx);
+      if (entry && entry.bmp && typeof entry.bmp.close === "function") {
+        try { entry.bmp.close(); } catch { }
+      }
+      heroCache.map.delete(victimIdx);
+    }
+  }
+
+  function loadHeroFrame(index) {
+    const total = CFG.frames.hero.count;
+    if (index < 0 || index >= total) return Promise.resolve();
+    const existing = heroCache.map.get(index);
+    if (existing) {
+      existing.lastUsed = performance.now();
+      return Promise.resolve();
+    }
+    if (heroCache.inFlight.has(index)) return Promise.resolve();
+    heroCache.inFlight.add(index);
+
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.decoding = "async";
+      img.src = getFrameUrl("hero", index);
+
+      const store = (bmp) => {
+        heroCache.inFlight.delete(index);
+        heroCache.map.set(index, { bmp, lastUsed: performance.now() });
+        frameLoadedTick++;
+        evictDistantHeroFrames(heroCache.focusIdx);
+        resolve();
+      };
+
+      img.onload = () => {
+        const targetW = getHeroDecodeWidth();
+        if (typeof createImageBitmap === "function" && img.naturalWidth > targetW) {
+          createImageBitmap(img, { resizeWidth: targetW, resizeQuality: "high" })
+            .then((bmp) => store(bmp))
+            .catch(() => store(img));
+        } else if (typeof img.decode === "function") {
+          img.decode().then(() => store(img)).catch(() => store(img));
+        } else {
+          store(img);
+        }
+      };
+      img.onerror = () => {
+        heroCache.inFlight.delete(index);
+        resolve();
+      };
+    });
+  }
+
+  function pumpHeroPrefetchQueue() {
+    const maxConc = window.innerWidth < CFG.frames.mobileBreakpoint ? 4 : 6;
+    while (heroCache.activeLoads < maxConc && heroCache.pendingQueue.length > 0) {
+      const idx = heroCache.pendingQueue.shift();
+      if (heroCache.map.has(idx) || heroCache.inFlight.has(idx)) continue;
+      heroCache.activeLoads++;
+      loadHeroFrame(idx).finally(() => {
+        heroCache.activeLoads--;
+        pumpHeroPrefetchQueue();
+      });
+    }
+  }
+
+  function prefetchHeroWindow(centerIdx) {
+    const total = CFG.frames.hero.count;
+    const n1 = CFG.frames.hero.clips[0].count;
+    const bridge = CFG.frames.hero.bridgeFrames || 14;
+    heroCache.focusIdx = centerIdx;
+
+    const back = window.innerWidth < CFG.frames.mobileBreakpoint ? 8 : 12;
+    const fwd = window.innerWidth < CFG.frames.mobileBreakpoint ? 16 : 26;
+    const start = Math.max(0, centerIdx - back);
+    const end = Math.min(total - 1, centerIdx + fwd);
+
+    const wanted = [];
+    for (let i = start; i <= end; i++) {
+      if (!heroCache.map.has(i) && !heroCache.inFlight.has(i)) wanted.push(i);
+    }
+    // Warm shutter-bridge counterpart frames when approaching the v1 -> v2 seam
+    if (centerIdx >= n1 - bridge - 12 && centerIdx <= n1 + bridge + 10) {
+      for (let i = n1 - bridge; i < Math.min(total, n1 + bridge); i++) {
+        if (!heroCache.map.has(i) && !heroCache.inFlight.has(i)) wanted.push(i);
+      }
+    }
+    wanted.sort((a, b) => Math.abs(a - centerIdx) - Math.abs(b - centerIdx));
+    heroCache.pendingQueue = Array.from(new Set(wanted));
+    pumpHeroPrefetchQueue();
+  }
+
+  function findNearestHeroBitmap(targetIndex) {
+    const direct = heroCache.map.get(targetIndex);
+    if (direct) {
+      direct.lastUsed = performance.now();
+      return { bmp: direct.bmp, exact: true };
+    }
+    const total = CFG.frames.hero.count;
+    for (let offset = 1; offset < total; offset++) {
+      const prev = targetIndex - offset;
+      if (prev >= 0 && heroCache.map.has(prev)) {
+        const e = heroCache.map.get(prev);
+        e.lastUsed = performance.now();
+        return { bmp: e.bmp, exact: false };
+      }
+      const next = targetIndex + offset;
+      if (next < total && heroCache.map.has(next)) {
+        const e = heroCache.map.get(next);
+        e.lastUsed = performance.now();
+        return { bmp: e.bmp, exact: false };
+      }
+    }
+    return { bmp: null, exact: false };
+  }
 
   // ---- Utilities ----
   function escapeHtml(str) {
@@ -101,6 +274,13 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
+  }
+
+  /** Shared authentic Hunterz Car Accessories logo markup across all routes/components. */
+  function renderBrandLogoHtml(variant = "default", extraClass = "") {
+    const cls = ["hz-logo", `hz-logo--${variant}`, extraClass].filter(Boolean).join(" ");
+    const lazyAttr = variant === "footer" ? ' loading="lazy"' : ' decoding="sync"';
+    return `<img src="${escapeHtml(CFG.brand.logoPath)}" alt="Hunterz Car Accessories" class="${escapeHtml(cls)}" width="146" height="114"${lazyAttr} />`;
   }
 
   /** Price rendered as a glossy chip; enquiry / not-applicable values get their own state. */
@@ -184,6 +364,7 @@
     const mobileNow = window.innerWidth < CFG.frames.mobileBreakpoint;
     if (framePool.isMobile === mobileNow) return;
     framePool.isMobile = mobileNow;
+    clearHeroCache();
     framePool.dismantle = new Array(CFG.frames.dismantle.count);
     framePool.dismantleLoaded = new Array(CFG.frames.dismantle.count).fill(false);
     framePool.streamingStarted = false;
@@ -653,56 +834,49 @@
     framePool.streamingStarted = true;
 
     const totalHero = CFG.frames.hero.count;
-    const batchCount = Math.min(CFG.frames.preloadBatchHero || 24, totalHero);
+    const batchCount = Math.min(CFG.frames.preloadBatchHero || 16, totalHero);
     const seenHero = new Set();
     const initialHeroIndices = [];
-    const addInitialHero = (idx) => {
+    const addInitial = (idx) => {
       if (idx >= 0 && idx < totalHero && !seenHero.has(idx)) {
         seenHero.add(idx);
         initialHeroIndices.push(idx);
       }
     };
 
-    // Phase A: first 24 frames (immediate lights-on arrival) + 10 evenly spaced anchors across entire video
-    for (let i = 0; i < batchCount; i++) addInitialHero(i);
+    // Phase A: opening frame first, then initial b1 sequence + evenly spaced anchors across v1 & v2
+    addInitial(0);
+    for (let i = 1; i < batchCount; i++) addInitial(i);
     for (let k = 1; k <= 10; k++) {
-      addInitialHero(Math.round((k / 10) * (totalHero - 1)));
+      addInitial(Math.round((k / 10) * (totalHero - 1)));
     }
 
     if (withOverlay && !preloaderStarted && !reducedMotionQuery.matches) {
       preloaderStarted = true;
       preloaderEl.classList.remove("is-hidden");
-      let done = 0;
-      const tasks = initialHeroIndices.map((idx) => async () => {
-        await loadSingleFrame("hero", idx);
+      await loadHeroFrame(0);
+      let done = 1;
+      const restInit = initialHeroIndices.slice(1).map((idx) => async () => {
+        await loadHeroFrame(idx);
         done++;
         const pct = Math.round((done / initialHeroIndices.length) * 100);
         if (preloaderBar) preloaderBar.style.transform = `scaleX(${pct / 100})`;
         if (preloaderPct) preloaderPct.textContent = String(pct).padStart(3, "0");
       });
-      await runQueuedLoads(tasks, 6);
+      await runQueuedLoads(restInit, 6);
       preloaderFinished = true;
       preloaderEl.classList.add("is-hidden");
     } else {
       preloaderFinished = true;
       preloaderEl.classList.add("is-hidden");
-      await runQueuedLoads(
-        initialHeroIndices.map((idx) => () => loadSingleFrame("hero", idx)),
-        6
-      );
+      await loadHeroFrame(0);
+      await runQueuedLoads(initialHeroIndices.slice(1).map((idx) => () => loadHeroFrame(idx)), 6);
     }
 
-    // Phase B: stream all remaining f1 hero frames interleaved (16 -> 8 -> 4 -> 2 -> 1) alongside dismantle wheel frames
-    const restHero = [];
-    const queueHero = (idx) => {
-      if (idx >= 0 && idx < totalHero && !seenHero.has(idx)) {
-        seenHero.add(idx);
-        restHero.push(() => loadSingleFrame("hero", idx));
-      }
-    };
-    [16, 8, 4, 2, 1].forEach((stride) => {
-      for (let i = 0; i < totalHero; i += stride) queueHero(i);
-    });
+    // Phase B: finish loading pinned anchors (including shutter bridge) + warm dismantle frames
+    const pinnedTasks = Array.from(heroCache.pinned)
+      .filter((idx) => !heroCache.map.has(idx))
+      .map((idx) => () => loadHeroFrame(idx));
 
     const totalDis = CFG.frames.dismantle.count;
     const seenDis = new Set();
@@ -719,7 +893,8 @@
     });
     queueDis(totalDis - 1);
 
-    await Promise.all([runQueuedLoads(restHero, 6), runQueuedLoads(dismantleTasks, 4)]);
+    prefetchHeroWindow(0);
+    await Promise.all([runQueuedLoads(pinnedTasks, 4), runQueuedLoads(dismantleTasks, 4)]);
   }
 
   function findNearestLoadedImage(kind, targetIndex) {
@@ -745,129 +920,54 @@
     return c * c * c * (c * (c * 6 - 15) + 10);
   }
 
-  // ---- Seamless Full-Screen Pure-White Showroom Renderer ----
-  let pureWhiteBgCache = null;
-  let pureWhiteBgKey = "";
-  let pureWhiteReflCanvas = null;
-
-  function ensurePureWhiteShowroom(W, H, isCompact) {
-    const key = `${W}x${H}x${isCompact ? 1 : 0}`;
-    if (pureWhiteBgCache && pureWhiteBgKey === key) return pureWhiteBgCache;
-
-    const bg = document.createElement("canvas");
-    bg.width = W;
-    bg.height = H;
-    const bctx = bg.getContext("2d");
-    const horizonY = Math.round(H * (isCompact ? 0.62 : 0.64));
-
-    // Seamless pure white (#FFFFFF) with subtle ivory (#FAFAF8) studio cove depth
-    const baseGrad = bctx.createLinearGradient(0, 0, 0, H);
-    baseGrad.addColorStop(0.0, "#F3F3F1");
-    baseGrad.addColorStop(0.28, "#FAFAF8");
-    baseGrad.addColorStop(Math.max(0.32, horizonY / H - 0.04), "#F4F4F2");
-    baseGrad.addColorStop(horizonY / H, "#ECECE9");
-    baseGrad.addColorStop(Math.min(1, horizonY / H + 0.05), "#F9F9F7");
-    baseGrad.addColorStop(0.84, "#FFFFFF");
-    baseGrad.addColorStop(1.0, "#FAFAF8");
-    bctx.fillStyle = baseGrad;
-    bctx.fillRect(0, 0, W, H);
-
-    // Overhead pure-white studio softbox highlight over the vehicle zone
-    const spotX = W * (isCompact ? 0.5 : 0.66);
-    const spotY = H * 0.14;
-    const spotGrad = bctx.createRadialGradient(spotX, spotY, W * 0.02, spotX, H * 0.36, W * (isCompact ? 0.68 : 0.52));
-    spotGrad.addColorStop(0, "rgba(255, 255, 255, 1)");
-    spotGrad.addColorStop(0.55, "rgba(255, 255, 255, 0.55)");
-    spotGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
-    bctx.fillStyle = spotGrad;
-    bctx.fillRect(0, 0, W, H);
-
-    // Subtle sweeping architectural LED light arches across upper showroom wall
-    bctx.save();
-    bctx.beginPath();
-    bctx.rect(0, 0, W, horizonY + Math.round(H * 0.02));
-    bctx.clip();
-
-    const drawArch = (sx, sy, c1x, c1y, c2x, c2y, ex, ey, haloW, coreW, alpha) => {
-      bctx.lineCap = "round";
-      bctx.strokeStyle = `rgba(255, 255, 255, ${(0.52 * alpha).toFixed(3)})`;
-      bctx.lineWidth = haloW * 2;
-      bctx.beginPath();
-      bctx.moveTo(sx, sy);
-      bctx.bezierCurveTo(c1x, c1y, c2x, c2y, ex, ey);
-      bctx.stroke();
-
-      bctx.strokeStyle = `rgba(255, 255, 255, ${(0.88 * alpha).toFixed(3)})`;
-      bctx.lineWidth = haloW * 0.7;
-      bctx.beginPath();
-      bctx.moveTo(sx, sy);
-      bctx.bezierCurveTo(c1x, c1y, c2x, c2y, ex, ey);
-      bctx.stroke();
-
-      bctx.strokeStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
-      bctx.lineWidth = coreW;
-      bctx.beginPath();
-      bctx.moveTo(sx, sy);
-      bctx.bezierCurveTo(c1x, c1y, c2x, c2y, ex, ey);
-      bctx.stroke();
-    };
-
-    if (!isCompact) {
-      drawArch(
-        W * 0.28, horizonY + H * 0.04,
-        W * 0.34, H * 0.06,
-        W * 0.58, H * 0.00,
-        W * 1.04, H * 0.07,
-        Math.max(14, W * 0.015),
-        Math.max(3, W * 0.003),
-        1.0
-      );
-      drawArch(
-        W * 0.74, horizonY + H * 0.04,
-        W * 0.78, H * 0.16,
-        W * 0.91, H * 0.07,
-        W * 1.05, H * 0.12,
-        Math.max(10, W * 0.011),
-        Math.max(2, W * 0.0022),
-        0.85
-      );
-    } else {
-      drawArch(
-        W * 0.08, horizonY + H * 0.04,
-        W * 0.18, H * 0.04,
-        W * 0.56, -H * 0.02,
-        W * 1.02, H * 0.07,
-        Math.max(10, W * 0.022),
-        Math.max(2.5, W * 0.0045),
-        0.95
-      );
-    }
-    bctx.restore();
-
-    // Soft glossy white floor specular highlight directly under vehicle
-    const flX = W * (isCompact ? 0.5 : 0.66);
-    const flY = H * (isCompact ? 0.78 : 0.80);
-    const flGrad = bctx.createRadialGradient(flX, flY, W * 0.03, flX, flY, W * (isCompact ? 0.56 : 0.42));
-    flGrad.addColorStop(0, "rgba(255, 255, 255, 0.98)");
-    flGrad.addColorStop(0.6, "rgba(255, 255, 255, 0.45)");
-    flGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
-    bctx.fillStyle = flGrad;
-    bctx.fillRect(0, horizonY, W, H - horizonY);
-
-    pureWhiteBgCache = bg;
-    pureWhiteBgKey = key;
-    return bg;
-  }
-
-  function renderHeroVideoFrame(canvas, source, frameIdx = -1) {
-    if (!canvas || !source) return;
-    const sw = source.naturalWidth || source.videoWidth || source.width;
-    const sh = source.naturalHeight || source.videoHeight || source.height;
+  function drawHeroBitmapLayer(ctx, bmp, W, H, extraScale, alpha, isCompact, yAnchor = 0.25) {
+    if (!bmp) return;
+    const sw = bmp.width || bmp.naturalWidth || bmp.videoWidth;
+    const sh = bmp.height || bmp.naturalHeight || bmp.videoHeight;
     if (!sw || !sh) return;
 
+    let drawW, drawH, drawX, drawY;
+    if (isCompact) {
+      const scale = Math.max(W / sw, H / sh) * extraScale;
+      drawW = Math.round(sw * scale);
+      drawH = Math.round(sh * scale);
+      drawX = Math.round((W - drawW) * 0.5);
+      drawY = Math.round((H - drawH) * 0.5);
+    } else {
+      const viewRatio = W / H;
+      const imgRatio = sw / sh;
+      if (viewRatio <= imgRatio) {
+        const scale = (H / sh) * extraScale;
+        drawW = Math.round(sw * scale);
+        drawH = Math.round(sh * scale);
+        drawX = Math.round((W - drawW) * 0.5);
+        drawY = Math.round((H - drawH) * 0.5);
+      } else {
+        // Full-bleed edge-to-edge width with gentle ultrawide proportion guard (<= 1.075x)
+        // so both the native HUNTERZ canopy and Fortuner remain visible with zero side bars.
+        drawW = Math.round(W * extraScale);
+        const aspectGuard = viewRatio > 2.08 ? Math.min(1.075, viewRatio / 2.08) : 1.0;
+        drawH = Math.max(Math.round(H * extraScale), Math.round(drawW / (imgRatio * aspectGuard)));
+        drawX = Math.round((W - drawW) * 0.5);
+        drawY = Math.round((H - drawH) * clamp(yAnchor, 0, 1));
+      }
+    }
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(bmp, drawX, drawY, drawW, drawH);
+    ctx.restore();
+
+    if (alpha > 0.55) {
+      removeCornerSparkle(ctx, drawX, drawY, drawW, drawH, W, H);
+    }
+  }
+
+  function renderHeroTimeline(canvas, timelinePos) {
+    if (!canvas) return { exact: false, key: "none" };
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const rect = canvas.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1) return;
+    if (rect.width < 1 || rect.height < 1) return { exact: false, key: "empty" };
     const W = Math.max(1, Math.round(rect.width * dpr));
     const H = Math.max(1, Math.round(rect.height * dpr));
 
@@ -877,108 +977,52 @@
     }
 
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
+    if (!ctx) return { exact: false, key: "noctx" };
 
     const isCompact =
       window.innerWidth < 768 ||
       (window.innerWidth <= 1024 && window.innerHeight > window.innerWidth);
+    const n1 = CFG.frames.hero.clips[0].count; // 240 (b1 / v1)
+    const n2 = CFG.frames.hero.clips[1].count; // 193 (b2 / v2)
+    const bridge = CFG.frames.hero.bridgeFrames || 14;
+    const totalSpan = n1 + n2 - bridge - 1; // 418
+    const t = clamp(timelinePos, 0, 1) * totalSpan;
 
-    // 1. Unified seamless pure-white luxury showroom background
-    const backdrop = ensurePureWhiteShowroom(W, H, isCompact);
-    ctx.drawImage(backdrop, 0, 0, W, H);
+    ctx.fillStyle = "#0A0B0D";
+    ctx.fillRect(0, 0, W, H);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
 
-    // 2. Prominent zero-crop vehicle placement (large RIGHT on desktop, centered full-width mobile)
-    const availW = isCompact ? W : W * 0.72;
-    const availH = isCompact ? H : H * 0.94;
-    const scale = Math.min(availW / sw, availH / sh);
-    const drawW = Math.round(sw * scale);
-    const drawH = Math.round(sh * scale);
-
-    // Rock-steady showroom floor anchoring across all 174 frames (no vertical jumping)
-    const drawX = isCompact
-      ? Math.round((W - drawW) * 0.5)
-      : Math.round(W - drawW - W * 0.015);
-    const drawY = isCompact
-      ? Math.round((H - drawH) * 0.48)
-      : Math.round(Math.min(H * 0.24, Math.max(H * 0.02, H * 0.76 - drawH * 0.62)));
-
-    // Precomputed transparent alpha bounds for exact pixel-grounded shadow & reflection
-    const allBounds = window.HUNTERZ_C1_BOUNDS;
-    const b = Array.isArray(allBounds) && frameIdx >= 0 && allBounds[frameIdx]
-      ? allBounds[frameIdx]
-      : [Math.round(sw * 0.18), Math.round(sh * 0.10), Math.round(sw * 0.82), Math.round(sh * 0.62)];
-
-    const fgLeft = drawX + (b[0] / sw) * drawW;
-    const fgRight = drawX + (b[2] / sw) * drawW;
-    const fgBottom = drawY + (b[3] / sh) * drawH;
-    const fgCenterX = (fgLeft + fgRight) * 0.5;
-    const fgWidth = Math.max(24, fgRight - fgLeft);
-
-    // 3. Realistic dual-layer showroom contact shadow directly beneath tyres / parts
-    if (frameIdx >= 0) {
-      ctx.save();
-      const ambRx = fgWidth * 0.48;
-      const ambRy = Math.max(10, drawH * 0.062);
-      ctx.translate(fgCenterX, fgBottom + ambRy * 0.12);
-      ctx.scale(1, ambRy / ambRx);
-      const ambGrad = ctx.createRadialGradient(0, 0, ambRx * 0.08, 0, 0, ambRx);
-      ambGrad.addColorStop(0, "rgba(20, 24, 30, 0.16)");
-      ambGrad.addColorStop(0.55, "rgba(20, 24, 30, 0.07)");
-      ambGrad.addColorStop(1, "rgba(20, 24, 30, 0)");
-      ctx.fillStyle = ambGrad;
-      ctx.beginPath();
-      ctx.arc(0, 0, ambRx, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      ctx.save();
-      const coreRx = fgWidth * 0.36;
-      const coreRy = Math.max(4, drawH * 0.022);
-      ctx.translate(fgCenterX, fgBottom - coreRy * 0.08);
-      ctx.scale(1, coreRy / coreRx);
-      const coreGrad = ctx.createRadialGradient(0, 0, coreRx * 0.05, 0, 0, coreRx);
-      coreGrad.addColorStop(0, "rgba(15, 18, 24, 0.28)");
-      coreGrad.addColorStop(0.65, "rgba(15, 18, 24, 0.10)");
-      coreGrad.addColorStop(1, "rgba(15, 18, 24, 0)");
-      ctx.fillStyle = coreGrad;
-      ctx.beginPath();
-      ctx.arc(0, 0, coreRx, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      // 4. Subtle glossy showroom mirror reflection faded seamlessly into the pure white floor
-      const reflH = Math.round(drawH * 0.26);
-      if (reflH > 8 && fgBottom < H) {
-        if (!pureWhiteReflCanvas) pureWhiteReflCanvas = document.createElement("canvas");
-        if (pureWhiteReflCanvas.width !== drawW || pureWhiteReflCanvas.height !== reflH) {
-          pureWhiteReflCanvas.width = drawW;
-          pureWhiteReflCanvas.height = reflH;
-        }
-        const rctx = pureWhiteReflCanvas.getContext("2d");
-        rctx.clearRect(0, 0, drawW, reflH);
-        rctx.save();
-        rctx.translate(0, (fgBottom - drawY));
-        rctx.scale(1, -1);
-        rctx.drawImage(source, 0, 0, drawW, drawH);
-        rctx.restore();
-        rctx.globalCompositeOperation = "destination-in";
-        const fadeGrad = rctx.createLinearGradient(0, 0, 0, reflH);
-        fadeGrad.addColorStop(0, "rgba(0, 0, 0, 0.20)");
-        fadeGrad.addColorStop(0.5, "rgba(0, 0, 0, 0.07)");
-        fadeGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
-        rctx.fillStyle = fadeGrad;
-        rctx.fillRect(0, 0, drawW, reflH);
-        rctx.globalCompositeOperation = "source-over";
-
-        ctx.drawImage(pureWhiteReflCanvas, drawX, Math.round(fgBottom - 2), drawW, reflH);
-      }
+    if (t < n1 - bridge) {
+      // Video 1 (v1 / b1) solo
+      const idx1 = clamp(Math.round(t), 0, n1 - 1);
+      prefetchHeroWindow(idx1);
+      const res1 = findNearestHeroBitmap(idx1);
+      const yAnchor1 = 0.0 + smoothstep01((idx1 - 16) / 140) * 0.44;
+      if (res1.bmp) drawHeroBitmapLayer(ctx, res1.bmp, W, H, 1.0, 1.0, isCompact, yAnchor1);
+      return { exact: res1.exact, key: `v1:${idx1}` };
+    } else if (t <= n1 - 1) {
+      // Seamless shutter-closed match-dissolve bridge (b1 226..239 -> b2 001..014)
+      const local = (t - (n1 - bridge)) / Math.max(1, bridge - 1);
+      const blend = smootherstep01(local);
+      const idx1 = clamp(Math.round(t), 0, n1 - 1);
+      const idx2 = clamp(n1 + Math.round(t - (n1 - bridge)), n1, n1 + n2 - 1);
+      prefetchHeroWindow(idx2);
+      const res1 = findNearestHeroBitmap(idx1);
+      const res2 = findNearestHeroBitmap(idx2);
+      if (res1.bmp) drawHeroBitmapLayer(ctx, res1.bmp, W, H, 1.0 - blend * 0.035, 1.0, isCompact, 0.44);
+      if (res2.bmp) drawHeroBitmapLayer(ctx, res2.bmp, W, H, 1.0 + (1 - blend) * 0.035, blend, isCompact, 0.02);
+      return { exact: res1.exact && res2.exact, key: `b:${idx1}:${idx2}` };
+    } else {
+      // Video 2 (v2 / b2) solo
+      const idx2 = clamp(Math.round(t + bridge), n1, n1 + n2 - 1);
+      const b2Local = idx2 - n1;
+      prefetchHeroWindow(idx2);
+      const res2 = findNearestHeroBitmap(idx2);
+      const yAnchor2 = 0.0 + smoothstep01(b2Local / Math.max(1, n2 - 1)) * 0.16;
+      if (res2.bmp) drawHeroBitmapLayer(ctx, res2.bmp, W, H, 1.0, 1.0, isCompact, yAnchor2);
+      return { exact: res2.exact, key: `v2:${idx2}` };
     }
-
-    // 5. Crisp foreground vehicle & floating accessories (100% original metallic silver contrast)
-    ctx.drawImage(source, drawX, drawY, drawW, drawH);
   }
 
   // Localized bottom-right Gemini sparkle removal on rendered video frames
@@ -1296,6 +1340,10 @@
 
   function stopHomeEffects() {
     homeEffectsActive = false;
+    if (heroScrollTrigger) {
+      try { heroScrollTrigger.kill(); } catch { }
+      heroScrollTrigger = null;
+    }
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
       rafId = null;
@@ -1395,7 +1443,7 @@
     const isReduced = reducedMotionQuery.matches;
 
     appEl.innerHTML = `
-      <!-- SECTION 1 — 4-STAGE AUTOMOTIVE ACCESSORIES HERO (c1.mp4 + f1 frames) -->
+      <!-- SECTION 1 — TWO-PART CINEMATIC HERO TRANSFORMATION (v1/b1 -> v2/b2) -->
       <section id="section-hero" class="pinned-wrapper" style="height: ${CFG.sections.heroHeightVh}vh;" aria-label="Hunterz Automotive Accessories Showcase">
         <div class="sticky-stage">
           <div class="hero-tagline-bar" aria-hidden="true">
@@ -1410,19 +1458,22 @@
         .join("")}
           </div>
 
-          <!-- Single Seamless Full-Screen Showroom Stage (No separate video box/card/border) -->
+          <!-- Full-Viewport Seamless Two-Part Canvas (v1/b1 -> v2/b2) -->
           <div class="hero-media-stage">
             ${isReduced
         ? `<div class="rm-hero-video-wrap">
-                   <video class="rm-hero-video" src="${escapeHtml(CFG.frames.hero.videoSrc)}" poster="${escapeHtml(CFG.heroShowcase.poster)}" controls playsinline muted preload="metadata"></video>
+                   <div class="rm-hero-grid">
+                     <video class="rm-hero-video" src="${escapeHtml(CFG.frames.hero.videoSrc)}" poster="${escapeHtml(CFG.heroShowcase.poster)}" controls playsinline muted preload="metadata"></video>
+                     <video class="rm-hero-video" src="${escapeHtml(CFG.frames.hero.videoSrc2)}" poster="${escapeHtml(CFG.heroShowcase.poster2)}" controls playsinline muted preload="metadata"></video>
+                   </div>
                    <div class="rm-hero-captions">
                      ${CFG.heroShowcase.stages.map((st) => `<span class="mono-label orange">${escapeHtml(st.code)}</span>`).join("")}
                    </div>
                  </div>`
-        : `<video id="hero-video" class="hero-video-fallback" src="${escapeHtml(CFG.frames.hero.videoSrc)}" poster="${escapeHtml(CFG.heroShowcase.poster)}" muted playsinline preload="metadata" aria-hidden="true"></video>
-                 <canvas id="hero-canvas" class="scrub-canvas"></canvas>`
+        : `<canvas id="hero-canvas" class="scrub-canvas" aria-label="Hunterz transformation animation from stock arrival to custom build"></canvas>`
       }
           </div>
+          <div class="hero-bottom-scrim" aria-hidden="true"></div>
 
           <!-- 4 Stage Story Overlays (Left Side on Desktop / Immediately Below Car on Mobile) -->
           <div class="hero-chapters">
@@ -1448,7 +1499,7 @@
           return `
                   <div class="hero-stage-copy is-${escapeHtml(st.align)} ${idx === 0 ? "is-active" : ""}" data-hero-stage="${idx}">
                     <span class="hero-stage-kicker mono-label">
-                      <span class="hero-kicker-bar" aria-hidden="true"></span>
+                      ${idx === 0 || idx === 3 ? renderBrandLogoHtml("hero") : `<span class="hero-kicker-bar" aria-hidden="true"></span>`}
                       <span>${escapeHtml(st.code)}</span>
                     </span>
                     <${headingTag} class="display-home hero-stage-title"${headingAttrs}>${headlineHtml}</${headingTag}>
@@ -2175,7 +2226,6 @@
     const heroWrapper = document.getElementById("section-hero");
     const heroStage = heroWrapper ? heroWrapper.querySelector(".sticky-stage") : null;
     const heroCanvas = document.getElementById("hero-canvas");
-    const heroVideo = document.getElementById("hero-video");
     const heroProgressFill = document.getElementById("hero-progress-fill");
     const heroScrollHint = document.getElementById("hero-scroll-hint");
     const heroCurtain = document.getElementById("hero-curtain");
@@ -2196,7 +2246,7 @@
     const statementWords = Array.from(document.querySelectorAll(".statement-word"));
 
     let heroCurrent = 0;
-    let heroLastDrawn = -1;
+    let heroLastKey = "";
     let heroLastDrawnExact = false;
     let lastTickMs = performance.now();
     let dismantleCurrent = CFG.frames.dismantle.reverse ? CFG.frames.dismantle.count - 1 : 0;
@@ -2211,12 +2261,37 @@
     let lastDisProgress = -1;
     let lastCalloutMask = -1;
 
+    // Register GSAP ScrollTrigger for bidirectional scrubbed timeline (graceful native fallback if offline)
+    const gsapScrollState = { progress: 0 };
+    const useGsapScroll = Boolean(heroWrapper && window.gsap && window.ScrollTrigger);
+    if (useGsapScroll) {
+      window.gsap.registerPlugin(window.ScrollTrigger);
+      if (heroScrollTrigger) {
+        try { heroScrollTrigger.kill(); } catch { }
+        heroScrollTrigger = null;
+      }
+      heroScrollTrigger = window.ScrollTrigger.create({
+        trigger: heroWrapper,
+        start: "top top",
+        end: "bottom bottom",
+        scrub: 0.45,
+        invalidateOnRefresh: true,
+        onUpdate: (self) => {
+          gsapScrollState.progress = clamp(self.progress, 0, 1);
+        }
+      });
+      gsapScrollState.progress = clamp(heroScrollTrigger.progress || 0, 0, 1);
+    }
+
     const onResize = () => {
       syncFrameResolutionForViewport();
       const isMobileNow = window.innerWidth < CFG.frames.mobileBreakpoint;
       if (isMobileNow !== wasMobileView) {
         wasMobileView = isMobileNow;
         if (heroCurtain) heroCurtain.style.opacity = "0";
+      }
+      if (useGsapScroll && window.ScrollTrigger) {
+        try { window.ScrollTrigger.refresh(); } catch { }
       }
       forceRedraw = true;
     };
@@ -2239,7 +2314,7 @@
       const framesUpdated = frameLoadedTick !== lastSeenFrameTick;
       lastSeenFrameTick = frameLoadedTick;
 
-      // 1. Scroll-controlled c1.mp4 + f1/ frame sequence Hero Canvas
+      // 1. Scroll-controlled v1/b1 -> v2/b2 two-part Hero Canvas (GSAP ScrollTrigger + RAF)
       if (heroWrapper && heroCanvas) {
         const heroRect = heroWrapper.getBoundingClientRect();
         const heroNear = forceRedraw || (heroRect.bottom > -120 && heroRect.top < vh + 120);
@@ -2247,40 +2322,33 @@
           const heroStageH = heroStage ? heroStage.offsetHeight : vh;
           const padTop = parseFloat(window.getComputedStyle(heroWrapper).paddingTop) || 0;
           const denom = Math.max(1, heroWrapper.offsetHeight - padTop - heroStageH);
-          const targetProgress = clamp(-heroRect.top / denom, 0, 1);
+          const targetProgress = useGsapScroll
+            ? gsapScrollState.progress
+            : clamp(-heroRect.top / denom, 0, 1);
 
-          // Frame-rate-independent exponential damping (responsive & silky bidirectional scrubbing at 60/120/144Hz)
-          const dampAlpha = 1 - Math.exp(-12 * dt);
+          // Frame-rate-independent damping for silky forward/reverse scrubbing
+          const dampAlpha = 1 - Math.exp(-13 * dt);
           heroCurrent =
-            Math.abs(targetProgress - heroCurrent) < 0.0003
+            Math.abs(targetProgress - heroCurrent) < 0.00025
               ? targetProgress
               : heroCurrent + (targetProgress - heroCurrent) * dampAlpha;
 
-          const totalHeroFrames = Math.max(1, CFG.frames.hero.count);
-          const targetFrameIdx = clamp(Math.round(heroCurrent * (totalHeroFrames - 1)), 0, totalHeroFrames - 1);
-          const needHeroUpgrade = framesUpdated && !heroLastDrawnExact && framePool.heroLoaded[targetFrameIdx];
+          const n1 = CFG.frames.hero.clips[0].count;
+          const n2 = CFG.frames.hero.clips[1].count;
+          const bridge = CFG.frames.hero.bridgeFrames || 14;
+          const totalSpan = n1 + n2 - bridge - 1;
+          const tFrame = clamp(heroCurrent, 0, 1) * totalSpan;
+          const estKey = tFrame < n1 - bridge
+            ? `v1:${clamp(Math.round(tFrame), 0, n1 - 1)}`
+            : (tFrame <= n1 - 1
+              ? `b:${clamp(Math.round(tFrame), 0, n1 - 1)}:${clamp(n1 + Math.round(tFrame - (n1 - bridge)), n1, n1 + n2 - 1)}`
+              : `v2:${clamp(Math.round(tFrame + bridge), n1, n1 + n2 - 1)}`);
 
-          if (targetFrameIdx !== heroLastDrawn || forceRedraw || needHeroUpgrade) {
-            const frameImg = findNearestLoadedImage("hero", targetFrameIdx);
-            if (frameImg) {
-              renderHeroVideoFrame(heroCanvas, frameImg, targetFrameIdx);
-              heroLastDrawn = targetFrameIdx;
-              heroLastDrawnExact = Boolean(framePool.heroLoaded[targetFrameIdx]);
-            } else if (heroVideo && heroVideo.readyState >= 2) {
-              renderHeroVideoFrame(heroCanvas, heroVideo, -1);
-              heroLastDrawn = targetFrameIdx;
-              heroLastDrawnExact = false;
-            }
-          }
-
-          // Keep hidden backing c1.mp4 video element gently synced to scroll position
-          if (heroVideo && heroVideo.readyState >= 2 && !heroVideo.seeking && Number.isFinite(heroVideo.duration) && heroVideo.duration > 0) {
-            const targetTime = heroCurrent * heroVideo.duration;
-            if (Math.abs(heroVideo.currentTime - targetTime) > 0.25) {
-              try {
-                heroVideo.currentTime = targetTime;
-              } catch { }
-            }
+          const needHeroUpgrade = framesUpdated && !heroLastDrawnExact;
+          if (estKey !== heroLastKey || forceRedraw || needHeroUpgrade) {
+            const drawRes = renderHeroTimeline(heroCanvas, heroCurrent);
+            heroLastKey = drawRes.key;
+            heroLastDrawnExact = drawRes.exact;
           }
 
           if (Math.abs(heroCurrent - lastHeroProgress) > 0.0003 || forceRedraw) {
@@ -3384,7 +3452,7 @@
           ${renderBackBarHtml(fallbackHash)}
           <div class="auth-grid">
             <div class="auth-brand-panel">
-              <img src="${escapeHtml(CFG.brand.logoPath)}" alt="Hunterz Car Accessories" class="auth-logo" />
+              ${renderBrandLogoHtml("auth", "auth-logo")}
               <span class="mono-label orange">MEMBER GARAGE</span>
               <h2 class="display-sub">Your garage, <span class="accent-word">online</span></h2>
               <ul class="auth-bullets">
@@ -4451,7 +4519,7 @@
         <div class="container">
           ${renderBackBarHtml("#/shop")}
           <div class="order-card" style="max-width: 820px;">
-            <img src="${escapeHtml(CFG.brand.logoPath)}" alt="Hunterz Car Accessories" style="width: 110px; margin-bottom: 18px;" />
+            ${renderBrandLogoHtml("order", "order-logo")}
             <span class="mono-label orange">ORDER ${escapeHtml(order.status.toUpperCase())}</span>
             <h1 class="display-store" data-page-heading tabindex="-1" style="margin-top: 8px;">Thank you, <span class="accent-word">${escapeHtml(firstName)}</span></h1>
             <p class="mono-label" style="margin-top: 12px; color: var(--white);">ORDER ID: ${escapeHtml(order.id)} · ${new Date(order.createdAt).toLocaleString("en-IN")}</p>
@@ -4494,10 +4562,13 @@
       const invMount = document.getElementById("print-invoice");
       invMount.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #000; padding-bottom:14px;">
-          <div>
-            <h1 style="margin:0; font-size:22px;">HUNTERZ CAR ACCESSORIES</h1>
-            <p style="margin:4px 0 0; font-size:12px;">${escapeHtml(CFG.contact.address)}</p>
-            <p style="margin:2px 0 0; font-size:12px;">Phone: ${escapeHtml(CFG.contact.phoneDisplay)} · Email: ${escapeHtml(CFG.contact.email)}</p>
+          <div style="display:flex; align-items:center;">
+            ${renderBrandLogoHtml("invoice", "invoice-logo")}
+            <div>
+              <h1 style="margin:0; font-size:22px;">HUNTERZ CAR ACCESSORIES</h1>
+              <p style="margin:4px 0 0; font-size:12px;">${escapeHtml(CFG.contact.address)}</p>
+              <p style="margin:2px 0 0; font-size:12px;">Phone: ${escapeHtml(CFG.contact.phoneDisplay)} · Email: ${escapeHtml(CFG.contact.email)}</p>
+            </div>
           </div>
           <div style="text-align:right;">
             <strong>TAX INVOICE (DEMO)</strong><br />

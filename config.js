@@ -9,20 +9,24 @@ window.HUNTERZ_CONFIG = {
     name: "Hunterz Car Accessories",
     shortName: "HUNTERZ",
     tagline: "Car Accessories · Vijayawada",
-    logoPath: "assets/logo/logo.png",
+    logoPath: "assets/logo/hunterz-logo.png",
     copyright: "Copyright © 2026 Hunterz Car Accessories."
   },
 
   // Scroll-scrubbed frame sequences
   frames: {
     mobileBreakpoint: 768,
-    preloadBatchHero: 24, // Load initial hero frames + evenly spaced anchors before revealing home page
+    preloadBatchHero: 16, // Load initial b1 frames + pinned anchors across v1 & v2 before revealing home page
     hero: {
-      videoSrc: "c1.mp4",
-      poster: "assets/frames/c1-showroom/frame_001.webp",
-      count: 174,
+      videoSrc: "v1.mp4",
+      videoSrc2: "v2.mp4",
+      poster: "b1/ezgif-frame-001.jpg",
+      poster2: "b2/ezgif-frame-001.jpg",
+      count: 433,
+      bridgeFrames: 14,
       clips: [
-        { dir: "assets/frames/c1-showroom", count: 174, prefix: "frame_", pad: 3, ext: "webp" }
+        { dir: "b1", count: 240, prefix: "ezgif-frame-", pad: 3, ext: "jpg" },
+        { dir: "b2", count: 193, prefix: "ezgif-frame-", pad: 3, ext: "jpg" }
       ]
     },
     dismantle: {
@@ -39,9 +43,9 @@ window.HUNTERZ_CONFIG = {
 
   // Pinned section heights & chapter scroll ranges (0..1)
   sections: {
-    heroHeightVh: 460,
+    heroHeightVh: 720,
     dismantleHeightVh: 350,
-    heroFadeOutStart: 0.93,
+    heroFadeOutStart: 0.94,
     // Dismantle callouts appear sequentially after 70% progress
     dismantleCalloutsStart: 0.70,
     // Coordinates are percentages of the rendered wheel frame canvas (desktop stage)
@@ -85,73 +89,75 @@ window.HUNTERZ_CONFIG = {
     ]
   },
 
-  // Scroll-driven 4-stage automotive accessories hero showcase (c1.mp4 + f1 frames)
+  // Scroll-driven two-part cinematic hero transformation (v1.mp4/b1 -> v2.mp4/b2)
   heroShowcase: {
-    videoSrc: "c1.mp4",
-    poster: "assets/frames/c1-showroom/frame_001.webp",
+    videoSrc: "v1.mp4",
+    videoSrc2: "v2.mp4",
+    poster: "b1/ezgif-frame-001.jpg",
+    poster2: "b2/ezgif-frame-001.jpg",
     stages: [
       {
         id: "01",
-        code: "READY FOR THE ROAD",
-        taglineLead: "ENGINEERED FOR",
-        taglineAccent: "EVERY DRIVE.",
+        code: "HUNTERZ STUDIO · VIJAYAWADA",
+        taglineLead: "DRIVE IN STOCK.",
+        taglineAccent: "LEAVE UNFORGETTABLE.",
         align: "left",
         start: 0.00,
         peakStart: 0.00,
         peakEnd: 0.20,
         end: 0.26,
-        line1: "CRAFTED TO",
-        accent: "STAND OUT.",
-        inline: false,
-        subcopy: "Visit Hunterz in Vijayawada or shop curated accessories delivered nationwide.",
+        line1: "DRIVE IN STOCK.",
+        accent: "LEAVE UNFORGETTABLE.",
+        inline: true,
+        subcopy: "Scroll to follow the complete Hunterz transformation.",
         showHeroCtas: true
       },
       {
         id: "02",
-        code: "PRECISION FITMENT",
-        taglineLead: "PRECISION IN",
-        taglineAccent: "EVERY DETAIL.",
+        code: "CUSTOMIZATION IN PROGRESS",
+        taglineLead: "BEHIND CLOSED DOORS.",
+        taglineAccent: "PRECISION TAKES OVER.",
         align: "left",
-        start: 0.29,
+        start: 0.30,
         peakStart: 0.34,
         peakEnd: 0.46,
         end: 0.52,
-        line1: "ENGINEERED FOR",
-        accent: "EVERY BUILD.",
-        inline: false,
-        subcopy: "Alloy wheels, custom lighting, body kits and OEM-grade fitment tailored for your vehicle.",
-        showHeroCtas: true
+        line1: "BEHIND CLOSED DOORS.",
+        accent: "PRECISION TAKES OVER.",
+        inline: true,
+        subcopy: "Off-road armor, lighting, alloys, PPF & bespoke upgrades.",
+        showHeroCtas: false
       },
       {
         id: "03",
-        code: "PROTECTION & FINISH",
-        taglineLead: "YOUR CAR.",
-        taglineAccent: "YOUR SIGNATURE.",
+        code: "THE REVEAL",
+        taglineLead: "LIGHTS ON.",
+        taglineAccent: "CRAFTED TO COMMAND.",
         align: "left",
-        start: 0.55,
+        start: 0.56,
         peakStart: 0.60,
         peakEnd: 0.70,
         end: 0.76,
-        line1: "SHIELDED.",
-        accent: "REFINED.",
-        inline: false,
-        subcopy: "Self-healing PPF, hydrophobic ceramic coatings, bespoke leather interiors and studio-grade audio.",
-        showHeroCtas: true
+        line1: "LIGHTS ON.",
+        accent: "CRAFTED TO COMMAND.",
+        inline: true,
+        subcopy: "Every detail engineered to stand apart on every road.",
+        showHeroCtas: false
       },
       {
         id: "04",
-        code: "READY FOR THE ROAD",
-        taglineLead: "UPGRADE",
-        taglineAccent: "EVERY JOURNEY.",
+        code: "BUILT BY HUNTERZ",
+        taglineLead: "YOUR CAR.",
+        taglineAccent: "YOUR SIGNATURE.",
         align: "left",
-        start: 0.79,
+        start: 0.80,
         peakStart: 0.84,
         peakEnd: 1.00,
         end: 1.00,
-        line1: "CRAFTED TO",
-        accent: "STAND OUT.",
-        inline: false,
-        subcopy: "Visit Hunterz in Vijayawada or shop curated accessories delivered nationwide.",
+        line1: "BUILT BY HUNTERZ.",
+        accent: "OWN EVERY ROAD.",
+        inline: true,
+        subcopy: "Visit our Vijayawada studio or shop curated accessories nationwide.",
         showHeroCtas: true
       }
     ],

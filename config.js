@@ -23,7 +23,9 @@ window.HUNTERZ_CONFIG = {
       poster: "b1/ezgif-frame-001.jpg",
       poster2: "b2/ezgif-frame-001.jpg",
       count: 433,
-      bridgeFrames: 14,
+      bridgeFrames: 18,
+      b1ActiveEnd: 232,
+      pullBackEndB2: 64,
       clips: [
         { dir: "b1", count: 240, prefix: "ezgif-frame-", pad: 3, ext: "jpg" },
         { dir: "b2", count: 193, prefix: "ezgif-frame-", pad: 3, ext: "jpg" }

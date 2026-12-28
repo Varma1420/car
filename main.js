@@ -115,23 +115,30 @@
   }
 
   function getHeroDecodeWidth() {
-    if (window.innerWidth < CFG.frames.mobileBreakpoint) return 854;
-    return Math.min(1440, Math.round(window.innerWidth * Math.min(window.devicePixelRatio || 1, 1.5)));
+    if (window.innerWidth < CFG.frames.mobileBreakpoint) return 960;
+    return Math.min(1680, Math.round(window.innerWidth * Math.min(window.devicePixelRatio || 1, 1.5)));
   }
 
   function buildHeroPinnedAnchors() {
     heroCache.pinned.clear();
     const total = CFG.frames.hero.count;
     const n1 = CFG.frames.hero.clips[0].count;
-    const bridge = CFG.frames.hero.bridgeFrames || 14;
+    const b1End = CFG.frames.hero.b1ActiveEnd || (n1 - 1);
+    const bridge = CFG.frames.hero.bridgeFrames || 18;
+    const b1BridgeStart = b1End - bridge;
+    const pullBackEndB2 = CFG.frames.hero.pullBackEndB2 || 64;
     const pin = (idx) => {
       if (idx >= 0 && idx < total) heroCache.pinned.add(idx);
     };
-    // Opening frames, shutter bridge overlap, and closing hero frame
+    // Opening frames, dense closed-shutter seam, pull-back end, and closing hero frame
     for (let i = 0; i <= 5; i++) pin(i);
-    for (let i = n1 - bridge; i < n1; i += 4) pin(i);
-    pin(n1 - 1);
-    for (let i = n1; i < n1 + bridge; i += 4) pin(i);
+    for (let i = b1BridgeStart; i <= b1End; i += 2) pin(i);
+    pin(b1BridgeStart);
+    pin(b1End);
+    for (let i = n1; i <= n1 + bridge + 4; i += 2) pin(i);
+    pin(n1);
+    pin(n1 + bridge);
+    pin(n1 + pullBackEndB2);
     pin(total - 1);
     // Evenly spaced anchors across both videos (guarantees zero blank frames during fast jumps)
     for (let i = 0; i < total; i += 24) pin(i);
@@ -232,7 +239,9 @@
   function prefetchHeroWindow(centerIdx) {
     const total = CFG.frames.hero.count;
     const n1 = CFG.frames.hero.clips[0].count;
-    const bridge = CFG.frames.hero.bridgeFrames || 14;
+    const b1End = CFG.frames.hero.b1ActiveEnd || (n1 - 1);
+    const bridge = CFG.frames.hero.bridgeFrames || 18;
+    const b1BridgeStart = b1End - bridge;
     heroCache.focusIdx = centerIdx;
 
     const back = window.innerWidth < CFG.frames.mobileBreakpoint ? 8 : 12;
@@ -244,9 +253,12 @@
     for (let i = start; i <= end; i++) {
       if (!heroCache.map.has(i) && !heroCache.inFlight.has(i) && !heroCache.failed.has(i)) wanted.push(i);
     }
-    // Warm shutter-bridge counterpart frames when approaching the v1 -> v2 seam
-    if (centerIdx >= n1 - bridge - 12 && centerIdx <= n1 + bridge + 10) {
-      for (let i = n1 - bridge; i < Math.min(total, n1 + bridge); i++) {
+    // Warm shutter-bridge counterpart frames generously when approaching the v1 -> v2 seam
+    if (centerIdx >= b1BridgeStart - 24 && centerIdx <= n1 + bridge + 24) {
+      for (let i = Math.max(0, b1BridgeStart - 4); i <= b1End; i++) {
+        if (!heroCache.map.has(i) && !heroCache.inFlight.has(i) && !heroCache.failed.has(i)) wanted.push(i);
+      }
+      for (let i = n1; i <= Math.min(total - 1, n1 + bridge + 16); i++) {
         if (!heroCache.map.has(i) && !heroCache.inFlight.has(i) && !heroCache.failed.has(i)) wanted.push(i);
       }
     }
@@ -1024,39 +1036,76 @@
     return interpPylonSpec(B2_PYLON_KEYS, b2Local, 1.0);
   }
 
-  function drawHeroBitmapLayer(ctx, bmp, W, H, extraScale, alpha, isCompact, yAnchor = 0.25, pylonSpec = null) {
-    if (!bmp) return;
-    const sw = bmp.width || bmp.naturalWidth || bmp.videoWidth;
-    const sh = bmp.height || bmp.naturalHeight || bmp.videoHeight;
-    if (!sw || !sh) return;
+  // Exact camera alignment mapping b2 (wide 1.0x) onto b1's zoomed-in shutter-closed framing
+  const HERO_SEAM_CAM_KEYS = [
+    [205, 1.4030, -0.1578, -0.3000],
+    [214, 1.4350, -0.1703, -0.3222],
+    [224, 1.4590, -0.1797, -0.3389],
+    [232, 1.4765, -0.1885, -0.3510],
+    [239, 1.4870, -0.1953, -0.3583]
+  ];
 
+  function interpSeamCamera(b1Float) {
+    let a = HERO_SEAM_CAM_KEYS[0];
+    let b = HERO_SEAM_CAM_KEYS[HERO_SEAM_CAM_KEYS.length - 1];
+    for (let i = 0; i < HERO_SEAM_CAM_KEYS.length - 1; i++) {
+      if (b1Float >= HERO_SEAM_CAM_KEYS[i][0] && b1Float <= HERO_SEAM_CAM_KEYS[i + 1][0]) {
+        a = HERO_SEAM_CAM_KEYS[i];
+        b = HERO_SEAM_CAM_KEYS[i + 1];
+        break;
+      }
+    }
+    const span = Math.max(1, b[0] - a[0]);
+    const t = clamp((b1Float - a[0]) / span, 0, 1);
+    return {
+      S: a[1] + (b[1] - a[1]) * t,
+      tx: a[2] + (b[2] - a[2]) * t,
+      ty: a[3] + (b[3] - a[3]) * t
+    };
+  }
+
+  function computeHeroBaseRect(W, H, sw, sh, isCompact, yAnchor = 0.25) {
     let drawW, drawH, drawX, drawY;
     if (isCompact) {
-      const scale = Math.max(W / sw, H / sh) * extraScale;
-      drawW = Math.round(sw * scale);
-      drawH = Math.round(sh * scale);
-      drawX = Math.round((W - drawW) * 0.5);
-      drawY = Math.round((H - drawH) * 0.5);
+      const scale = Math.max(W / sw, H / sh);
+      drawW = sw * scale;
+      drawH = sh * scale;
+      drawX = (W - drawW) * 0.5;
+      drawY = (H - drawH) * 0.5;
     } else {
       const viewRatio = W / H;
       const imgRatio = sw / sh;
       if (viewRatio <= imgRatio) {
-        const scale = (H / sh) * extraScale;
-        drawW = Math.round(sw * scale);
-        drawH = Math.round(sh * scale);
-        drawX = Math.round((W - drawW) * 0.5);
-        drawY = Math.round((H - drawH) * 0.5);
+        const scale = H / sh;
+        drawW = sw * scale;
+        drawH = sh * scale;
+        drawX = (W - drawW) * 0.5;
+        drawY = (H - drawH) * 0.5;
       } else {
         // Full-bleed edge-to-edge width with gentle ultrawide proportion guard (<= 1.075x)
         // so both the native HUNTERZ canopy and Fortuner remain visible with zero side bars.
-        drawW = Math.round(W * extraScale);
+        drawW = W;
         const aspectGuard = viewRatio > 2.08 ? Math.min(1.075, viewRatio / 2.08) : 1.0;
-        drawH = Math.max(Math.round(H * extraScale), Math.round(drawW / (imgRatio * aspectGuard)));
-        drawX = Math.round((W - drawW) * 0.5);
-        drawY = Math.round((H - drawH) * clamp(yAnchor, 0, 1));
+        drawH = Math.max(H, drawW / (imgRatio * aspectGuard));
+        drawX = (W - drawW) * 0.5;
+        drawY = (H - drawH) * clamp(yAnchor, 0, 1);
       }
     }
+    return { drawX, drawY, drawW, drawH };
+  }
 
+  function applySeamCameraRect(baseRect, cam) {
+    return {
+      drawX: baseRect.drawX + cam.tx * baseRect.drawW,
+      drawY: baseRect.drawY + cam.ty * baseRect.drawH,
+      drawW: baseRect.drawW * cam.S,
+      drawH: baseRect.drawH * cam.S
+    };
+  }
+
+  function drawHeroLayerRect(ctx, bmp, W, H, rect, alpha, pylonSpec = null) {
+    if (!bmp || !rect) return;
+    const { drawX, drawY, drawW, drawH } = rect;
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.drawImage(bmp, drawX, drawY, drawW, drawH);
@@ -1084,6 +1133,13 @@
     }
   }
 
+  function getBitmapDims(bmp) {
+    return {
+      sw: bmp.width || bmp.naturalWidth || bmp.videoWidth || 16,
+      sh: bmp.height || bmp.naturalHeight || bmp.videoHeight || 9
+    };
+  }
+
   function renderHeroTimeline(canvas, timelinePos) {
     if (!canvas) return { exact: false, key: "none" };
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1105,8 +1161,11 @@
       (window.innerWidth <= 1024 && window.innerHeight > window.innerWidth);
     const n1 = CFG.frames.hero.clips[0].count; // 240 (b1 / v1)
     const n2 = CFG.frames.hero.clips[1].count; // 193 (b2 / v2)
-    const bridge = CFG.frames.hero.bridgeFrames || 14;
-    const totalSpan = n1 + n2 - bridge - 1; // 418
+    const b1End = CFG.frames.hero.b1ActiveEnd || 232;
+    const bridge = CFG.frames.hero.bridgeFrames || 18;
+    const b1BridgeStart = b1End - bridge; // 214
+    const pullBackEndB2 = CFG.frames.hero.pullBackEndB2 || 64;
+    const totalSpan = b1BridgeStart + (n2 - 1); // 406
     const t = clamp(timelinePos, 0, 1) * totalSpan;
 
     ctx.fillStyle = "#0A0B0D";
@@ -1114,36 +1173,58 @@
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
 
-    if (t < n1 - bridge) {
-      // Video 1 (v1 / b1) solo
-      const idx1 = clamp(Math.round(t), 0, n1 - 1);
+    if (t < b1BridgeStart) {
+      // Phase 1: Video 1 (v1 / b1) solo — approach, enter, shutter closes completely
+      const idx1 = clamp(Math.round(t), 0, b1BridgeStart);
       prefetchHeroWindow(idx1);
       const res1 = findNearestHeroBitmap(idx1);
-      const yAnchor1 = 0.0 + smoothstep01((idx1 - 16) / 140) * 0.44;
+      const yAnchor1 = 0.0 + smoothstep01((t - 16) / 140) * 0.44;
       const pylon1 = computeB1PylonTransform(idx1);
-      if (res1.bmp) drawHeroBitmapLayer(ctx, res1.bmp, W, H, 1.0, 1.0, isCompact, yAnchor1, pylon1);
+      if (res1.bmp) {
+        const d1 = getBitmapDims(res1.bmp);
+        const r1 = computeHeroBaseRect(W, H, d1.sw, d1.sh, isCompact, yAnchor1);
+        drawHeroLayerRect(ctx, res1.bmp, W, H, r1, 1.0, pylon1);
+      }
       return { exact: res1.exact, key: `v1:${idx1}` };
-    } else if (t <= n1 - 1) {
-      // Seamless shutter-closed match-dissolve bridge (b1 226..239 -> b2 001..014)
-      const local = (t - (n1 - bridge)) / Math.max(1, bridge - 1);
+    } else if (t <= b1End) {
+      // Phase 2: Pixel-locked closed-shutter match-dissolve (b1 214..232 -> b2 0..18)
+      const local = clamp((t - b1BridgeStart) / Math.max(1, bridge), 0, 1);
       const blend = smootherstep01(local);
-      const idx1 = clamp(Math.round(t), 0, n1 - 1);
-      const idx2 = clamp(n1 + Math.round(t - (n1 - bridge)), n1, n1 + n2 - 1);
-      const b2Local = idx2 - n1;
+      const idx1 = clamp(Math.round(t), b1BridgeStart, b1End);
+      const b2Local = clamp(Math.round(t - b1BridgeStart), 0, bridge);
+      const idx2 = n1 + b2Local;
       prefetchHeroWindow(idx2);
       const res1 = findNearestHeroBitmap(idx1);
       const res2 = findNearestHeroBitmap(idx2);
-      if (res1.bmp) drawHeroBitmapLayer(ctx, res1.bmp, W, H, 1.0 - blend * 0.035, 1.0, isCompact, 0.44, null);
-      if (res2.bmp) drawHeroBitmapLayer(ctx, res2.bmp, W, H, 1.0 + (1 - blend) * 0.035, blend, isCompact, 0.02, computeB2PylonTransform(b2Local));
-      return { exact: res1.exact && res2.exact, key: `b:${idx1}:${idx2}` };
+      const cam = interpSeamCamera(t);
+      const baseRect1 = computeHeroBaseRect(W, H, 16, 9, isCompact, 0.44);
+      const rect2 = applySeamCameraRect(baseRect1, cam);
+      if (res1.bmp) drawHeroLayerRect(ctx, res1.bmp, W, H, baseRect1, 1.0, null);
+      if (res2.bmp) drawHeroLayerRect(ctx, res2.bmp, W, H, rect2, blend, computeB2PylonTransform(b2Local));
+      return { exact: res1.exact && res2.exact, key: `b:${idx1}:${idx2}:${Math.round(local * 240)}` };
     } else {
-      // Video 2 (v2 / b2) solo
-      const idx2 = clamp(Math.round(t + bridge), n1, n1 + n2 - 1);
-      const b2Local = idx2 - n1;
+      // Phase 3: Video 2 (v2 / b2) solo — C² smooth camera pull-back while shutter opens, then full wide exit
+      const b2Float = clamp(t - b1BridgeStart, bridge, n2 - 1);
+      const b2Local = clamp(Math.round(b2Float), bridge, n2 - 1);
+      const idx2 = n1 + b2Local;
       prefetchHeroWindow(idx2);
       const res2 = findNearestHeroBitmap(idx2);
-      const yAnchor2 = 0.0 + smoothstep01(b2Local / Math.max(1, n2 - 1)) * 0.16;
-      if (res2.bmp) drawHeroBitmapLayer(ctx, res2.bmp, W, H, 1.0, 1.0, isCompact, yAnchor2, computeB2PylonTransform(b2Local));
+      const yAnchor2 = 0.0 + smoothstep01(b2Float / Math.max(1, n2 - 1)) * 0.16;
+      const rectTarget = computeHeroBaseRect(W, H, 16, 9, isCompact, yAnchor2);
+      if (b2Float < pullBackEndB2) {
+        const baseAtEnd = computeHeroBaseRect(W, H, 16, 9, isCompact, 0.44);
+        const rectStart = applySeamCameraRect(baseAtEnd, interpSeamCamera(b1End));
+        const u = smootherstep01((b2Float - bridge) / Math.max(1, pullBackEndB2 - bridge));
+        const rectDraw = {
+          drawX: rectStart.drawX + (rectTarget.drawX - rectStart.drawX) * u,
+          drawY: rectStart.drawY + (rectTarget.drawY - rectStart.drawY) * u,
+          drawW: rectStart.drawW + (rectTarget.drawW - rectStart.drawW) * u,
+          drawH: rectStart.drawH + (rectTarget.drawH - rectStart.drawH) * u
+        };
+        if (res2.bmp) drawHeroLayerRect(ctx, res2.bmp, W, H, rectDraw, 1.0, computeB2PylonTransform(b2Local));
+        return { exact: res2.exact, key: `v2p:${idx2}:${Math.round(u * 360)}` };
+      }
+      if (res2.bmp) drawHeroLayerRect(ctx, res2.bmp, W, H, rectTarget, 1.0, computeB2PylonTransform(b2Local));
       return { exact: res2.exact, key: `v2:${idx2}` };
     }
   }
@@ -2359,14 +2440,30 @@
 
           const n1 = CFG.frames.hero.clips[0].count;
           const n2 = CFG.frames.hero.clips[1].count;
-          const bridge = CFG.frames.hero.bridgeFrames || 14;
-          const totalSpan = n1 + n2 - bridge - 1;
+          const b1End = CFG.frames.hero.b1ActiveEnd || 232;
+          const bridge = CFG.frames.hero.bridgeFrames || 18;
+          const b1BridgeStart = b1End - bridge;
+          const pullBackEndB2 = CFG.frames.hero.pullBackEndB2 || 64;
+          const totalSpan = b1BridgeStart + (n2 - 1);
           const tFrame = clamp(heroCurrent, 0, 1) * totalSpan;
-          const estKey = tFrame < n1 - bridge
-            ? `v1:${clamp(Math.round(tFrame), 0, n1 - 1)}`
-            : (tFrame <= n1 - 1
-              ? `b:${clamp(Math.round(tFrame), 0, n1 - 1)}:${clamp(n1 + Math.round(tFrame - (n1 - bridge)), n1, n1 + n2 - 1)}`
-              : `v2:${clamp(Math.round(tFrame + bridge), n1, n1 + n2 - 1)}`);
+          let estKey;
+          if (tFrame < b1BridgeStart) {
+            estKey = `v1:${clamp(Math.round(tFrame), 0, b1BridgeStart)}`;
+          } else if (tFrame <= b1End) {
+            const local = clamp((tFrame - b1BridgeStart) / Math.max(1, bridge), 0, 1);
+            const idx1 = clamp(Math.round(tFrame), b1BridgeStart, b1End);
+            const idx2 = n1 + clamp(Math.round(tFrame - b1BridgeStart), 0, bridge);
+            estKey = `b:${idx1}:${idx2}:${Math.round(local * 240)}`;
+          } else {
+            const b2Float = clamp(tFrame - b1BridgeStart, bridge, n2 - 1);
+            const idx2 = n1 + clamp(Math.round(b2Float), bridge, n2 - 1);
+            if (b2Float < pullBackEndB2) {
+              const u = smootherstep01((b2Float - bridge) / Math.max(1, pullBackEndB2 - bridge));
+              estKey = `v2p:${idx2}:${Math.round(u * 360)}`;
+            } else {
+              estKey = `v2:${idx2}`;
+            }
+          }
 
           const needHeroUpgrade = framesUpdated && !heroLastDrawnExact;
           if (estKey !== heroLastKey || forceRedraw || needHeroUpgrade) {

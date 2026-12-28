@@ -1241,7 +1241,7 @@
     ctx.putImageData(imgData, rx, ry);
   }
 
-  function drawFrameToCanvas(canvas, img) {
+  function drawFrameToCanvas(canvas, img, dismantleProgress = 0) {
     if (!canvas || !img || !img.naturalWidth) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const rect = canvas.getBoundingClientRect();
@@ -1267,24 +1267,105 @@
 
     let drawW, drawH, drawX, drawY;
     if (isDismantle) {
-      // c1/f1 LOOK CLOSER sequence: clean full-bleed 16:9 rendering with zero dark shadows/vignettes
+      // c1/f1 LOOK CLOSER sequence: prominent framing, subtle orange showroom ambience & floor reflections
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
+      const p = smoothstep01(dismantleProgress);
       if (isMobileCanvas) {
-        const scale = Math.min(targetW / img.naturalWidth, targetH / img.naturalHeight);
-        drawW = Math.round(img.naturalWidth * scale);
-        drawH = Math.round(img.naturalHeight * scale);
+        const baseScale = Math.min(targetW / img.naturalWidth, targetH / img.naturalHeight);
+        const zoom = 1.03 + p * 0.06;
+        drawW = Math.round(img.naturalWidth * baseScale * zoom);
+        drawH = Math.round(img.naturalHeight * baseScale * zoom);
         drawX = Math.round((targetW - drawW) / 2);
-        drawY = Math.round((targetH - drawH) / 2);
+        drawY = Math.round(Math.min(0, (targetH - drawH) * (0.28 + 0.22 * p)));
       } else {
-        const scale = Math.max(targetW / img.naturalWidth, targetH / img.naturalHeight);
-        drawW = Math.round(img.naturalWidth * scale);
-        drawH = Math.round(img.naturalHeight * scale);
+        const baseScale = Math.max(targetW / img.naturalWidth, targetH / img.naturalHeight);
+        const zoom = 1.03 + p * 0.09;
+        drawW = Math.round(img.naturalWidth * baseScale * zoom);
+        drawH = Math.round(img.naturalHeight * baseScale * zoom);
         drawX = Math.round((targetW - drawW) / 2);
-        drawY = 0;
+        drawY = Math.round(-drawH * (0.008 + 0.032 * p));
       }
       ctx.drawImage(img, drawX, drawY, drawW, drawH);
       removeCornerSparkle(ctx, drawX, drawY, drawW, drawH, targetW, targetH);
+
+      ctx.save();
+      // 1. Subtle grounded contact shadow strictly beneath the wheelbase as the car assembles
+      const contactAlpha = smoothstep01((p - 0.42) / 0.48) * 0.34;
+      if (contactAlpha > 0.005) {
+        ctx.save();
+        ctx.translate(drawX + drawW * 0.495, drawY + drawH * 0.568);
+        ctx.rotate(-0.085);
+        ctx.scale(1, 0.16);
+        const shGrad = ctx.createRadialGradient(0, 0, drawW * 0.04, 0, 0, drawW * 0.27);
+        shGrad.addColorStop(0, `rgba(0, 0, 0, ${contactAlpha.toFixed(3)})`);
+        shGrad.addColorStop(0.65, `rgba(0, 0, 0, ${(contactAlpha * 0.45).toFixed(3)})`);
+        shGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = shGrad;
+        ctx.fillRect(-drawW * 0.35, -drawW * 0.35, drawW * 0.7, drawW * 0.7);
+        ctx.restore();
+      }
+
+      // 2. Additive/screen showroom lighting & floor reflections (no darkening at borders)
+      ctx.globalCompositeOperation = "screen";
+
+      // Subtle burnt-orange ambient backlight behind the vehicle silhouette
+      const rimCx = drawX + drawW * 0.50;
+      const rimCy = drawY + drawH * 0.42;
+      const rimR = drawW * 0.44;
+      const rimGrad = ctx.createRadialGradient(rimCx, rimCy, drawW * 0.04, rimCx, rimCy, rimR);
+      rimGrad.addColorStop(0, `rgba(240, 90, 0, ${(0.12 + p * 0.045).toFixed(3)})`);
+      rimGrad.addColorStop(0.45, `rgba(204, 85, 0, ${(0.05 + p * 0.022).toFixed(3)})`);
+      rimGrad.addColorStop(1, "rgba(204, 85, 0, 0)");
+      ctx.fillStyle = rimGrad;
+      ctx.fillRect(0, 0, targetW, targetH);
+
+      // Subtle upper-right studio key warmth for depth
+      const keyX = drawX + drawW * 0.75;
+      const keyY = drawY + drawH * 0.16;
+      const keyGrad = ctx.createRadialGradient(keyX, keyY, 0, keyX, keyY, drawW * 0.36);
+      keyGrad.addColorStop(0, "rgba(255, 132, 46, 0.065)");
+      keyGrad.addColorStop(0.55, "rgba(240, 90, 0, 0.02)");
+      keyGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = keyGrad;
+      ctx.fillRect(0, 0, targetW, targetH);
+
+      // Realistic angled floor reflections beneath the car (metallic bounce + warm orange sheen)
+      ctx.save();
+      ctx.translate(drawX + drawW * 0.50, drawY + drawH * 0.645);
+      ctx.rotate(-0.085);
+      ctx.scale(1, 0.24);
+
+      // Metallic silver/headlight floor bounce
+      const specAlpha = 0.06 + p * 0.105;
+      const specGrad = ctx.createRadialGradient(-drawW * 0.03, 0, 0, -drawW * 0.03, 0, drawW * 0.33);
+      specGrad.addColorStop(0, `rgba(220, 228, 240, ${specAlpha.toFixed(3)})`);
+      specGrad.addColorStop(0.48, `rgba(185, 198, 214, ${(specAlpha * 0.36).toFixed(3)})`);
+      specGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = specGrad;
+      ctx.fillRect(-drawW * 0.42, -drawW * 0.42, drawW * 0.84, drawW * 0.84);
+
+      // Warm orange underbody reflection pool
+      const floorOrange = 0.105 + p * 0.065;
+      const fOrgGrad = ctx.createRadialGradient(-drawW * 0.02, drawW * 0.02, 0, -drawW * 0.02, drawW * 0.02, drawW * 0.37);
+      fOrgGrad.addColorStop(0, `rgba(240, 90, 0, ${floorOrange.toFixed(3)})`);
+      fOrgGrad.addColorStop(0.5, `rgba(204, 85, 0, ${(floorOrange * 0.32).toFixed(3)})`);
+      fOrgGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = fOrgGrad;
+      ctx.fillRect(-drawW * 0.46, -drawW * 0.46, drawW * 0.92, drawW * 0.92);
+
+      // Crisp reflected showroom highlight streak along the polished floor
+      const streakGrad = ctx.createLinearGradient(-drawW * 0.28, 0, drawW * 0.26, 0);
+      streakGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
+      streakGrad.addColorStop(0.32, `rgba(255, 148, 72, ${(0.08 + p * 0.07).toFixed(3)})`);
+      streakGrad.addColorStop(0.54, `rgba(235, 240, 248, ${(0.08 + p * 0.06).toFixed(3)})`);
+      streakGrad.addColorStop(0.78, `rgba(240, 90, 0, ${(0.06 + p * 0.05).toFixed(3)})`);
+      streakGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = streakGrad;
+      ctx.fillRect(-drawW * 0.28, -drawW * 0.022, drawW * 0.54, drawW * 0.044);
+      ctx.restore();
+
+      ctx.restore();
     } else if (!isPortrait) {
       // Hero landscape (desktop): full-bleed cover-fit edge-to-edge
       const boxRatio = targetW / targetH;
@@ -1633,11 +1714,31 @@
       <!-- SECTION 3 — ALLOY WHEELS & TYRES (c1.mp4 / f1 Scroll-Controlled Showcase) -->
       <section id="section-dismantle" class="pinned-wrapper" style="height: ${CFG.sections.dismantleHeightVh}vh;" aria-label="Alloy Wheels and Tyres Showcase">
         <div class="sticky-stage">
+          <div class="dismantle-studio-ambient" aria-hidden="true"></div>
+
           <div class="dismantle-header">
             <span class="mono-label orange">ALLOY WHEELS &amp; TYRES</span>
             <h2 class="display-store reveal-headline">
               <span class="line-mask"><span class="line-inner">Look <span class="accent-word">closer</span></span></span>
             </h2>
+            <span class="dismantle-accent-rule" aria-hidden="true"></span>
+            <p class="dismantle-subcopy">Precision fitment, forged stance &amp; OEM-grade assembly.</p>
+          </div>
+
+          <div class="dismantle-tech-frame" aria-hidden="true">
+            <div class="dismantle-phase-hud">
+              <span class="dismantle-phase-eyebrow">PRECISION ASSEMBLY</span>
+              <span class="dismantle-phase-row">
+                <span class="dismantle-phase-dot"></span>
+                <span id="dismantle-phase-label" class="dismantle-phase-label">${isReduced ? "SHOWROOM READY" : "COMPONENT BREAKDOWN"}</span>
+              </span>
+              <span class="dismantle-phase-line"></span>
+            </div>
+            <span class="dismantle-corner dismantle-corner--tl"></span>
+            <span class="dismantle-corner dismantle-corner--tr"></span>
+            <span class="dismantle-side-rail">
+              <span></span><span></span><span class="is-accent"></span><span></span><span></span>
+            </span>
           </div>
 
           ${isReduced
@@ -1647,10 +1748,17 @@
         : `<canvas id="dismantle-canvas" class="scrub-canvas" aria-label="Scroll-controlled alloy wheels and automotive assembly animation"></canvas>`
       }
 
-          <div id="dismantle-alignment-pill" class="dismantle-alignment-pill ${isReduced ? "is-visible" : ""}">
-            <span class="alignment-tag">RELATED SERVICE</span>
-            <span class="alignment-title">WHEEL ALIGNMENT — Precision Wheel Alignment</span>
-            <a href="#/services" class="text-link-orange" id="alignment-service-link">View Alignment Service &rarr;</a>
+          <div class="dismantle-specs-bar" aria-label="Technical highlights">
+            <span class="dismantle-specs-hairline" aria-hidden="true"></span>
+            <div class="dismantle-specs-list">
+              <span class="dismantle-spec-item">FORGED ALLOYS</span>
+              <span class="dismantle-spec-sep" aria-hidden="true"></span>
+              <span class="dismantle-spec-item">OEM FITMENT</span>
+              <span class="dismantle-spec-sep" aria-hidden="true"></span>
+              <span class="dismantle-spec-item">DYNAMIC BALANCE</span>
+              <span class="dismantle-spec-sep" aria-hidden="true"></span>
+              <span class="dismantle-spec-item">SHOWROOM FINISH</span>
+            </div>
           </div>
 
           <div class="stage-progress-track" aria-hidden="true">
@@ -1985,20 +2093,6 @@
       });
     }
 
-    // 2b. Related alignment service link inside LOOK CLOSER section
-    const alignLink = document.getElementById("alignment-service-link");
-    if (alignLink) {
-      alignLink.addEventListener("click", (e) => {
-        e.preventDefault();
-        const row = document.getElementById("service-alignment");
-        scrollToWithNavOffset(row || document.getElementById("section-services"));
-        if (row) {
-          row.classList.add("is-target-highlight");
-          window.setTimeout(() => row.classList.remove("is-target-highlight"), 1500);
-        }
-      });
-    }
-
     // 3. Enquiry buttons -> scroll + preselect service
     document.querySelectorAll(".btn-enquire-service").forEach((btn) => {
       btn.addEventListener("click", (e) => {
@@ -2149,7 +2243,7 @@
     const dismantleStage = dismantleWrapper ? dismantleWrapper.querySelector(".sticky-stage") : null;
     const dismantleCanvas = document.getElementById("dismantle-canvas");
     const dismantleProgressFill = document.getElementById("dismantle-progress-fill");
-    const alignmentPill = document.getElementById("dismantle-alignment-pill");
+    const dismantlePhaseLabel = document.getElementById("dismantle-phase-label");
 
     const statementEl = document.getElementById("section-statement");
     const statementWords = Array.from(document.querySelectorAll(".statement-word"));
@@ -2412,7 +2506,7 @@
           if (roundedDis !== dismantleLastDrawn || forceRedraw || needDisUpgrade) {
             const img = findNearestLoadedImage("dismantle", roundedDis);
             if (img) {
-              drawFrameToCanvas(dismantleCanvas, img);
+              drawFrameToCanvas(dismantleCanvas, img, progress);
               dismantleLastDrawn = roundedDis;
               dismantleLastDrawnExact = Boolean(framePool.dismantleLoaded[roundedDis]);
             }
@@ -2421,11 +2515,13 @@
           if (Math.abs(progress - lastDisProgress) > 0.001 || forceRedraw) {
             lastDisProgress = progress;
             if (dismantleProgressFill) dismantleProgressFill.style.transform = `scaleX(${progress})`;
-            const showAlign = isMobileView || progress >= 0.72;
-            const alignMask = showAlign ? 1 : 0;
-            if (alignMask !== lastCalloutMask || forceRedraw) {
-              lastCalloutMask = alignMask;
-              if (alignmentPill) alignmentPill.classList.toggle("is-visible", showAlign);
+            const phaseIdx = progress < 0.36 ? 0 : progress < 0.74 ? 1 : 2;
+            if (phaseIdx !== lastCalloutMask || forceRedraw) {
+              lastCalloutMask = phaseIdx;
+              if (dismantlePhaseLabel) {
+                dismantlePhaseLabel.textContent =
+                  phaseIdx === 0 ? "COMPONENT BREAKDOWN" : phaseIdx === 1 ? "CHASSIS INTEGRATION" : "SHOWROOM READY";
+              }
             }
           }
         }

@@ -277,9 +277,9 @@ window.HUNTERZ_CONFIG = {
       description: "Everyday and premium accessories.",
       startingFrom: "from ₹500",
       suits: "ALL MAKES",
-      // Real photo from hunterzcaraccessories.com
-      image: "assets/images/shopfront.jpg",
-      alt: "Hunterz Car Accessories studio showroom in Vijayawada",
+      // Studio showcase photography
+      image: "assets/images/services/accessories-pro.jpg",
+      alt: "Curated automotive accessories including Android infotainment screen, LED projector lights, component car audio speakers, sport steering wheel and 7D mats at Hunterz Car Accessories",
       shopLink: "#/shop",
       shopLinkLabel: "Shop accessories online →"
     },
@@ -292,9 +292,9 @@ window.HUNTERZ_CONFIG = {
       description: "Complete customization packages for the Mahindra Thar.",
       startingFrom: "from ₹30,000",
       suits: "MAHINDRA THAR",
-      // Real photo from hunterzcaraccessories.com
-      image: "assets/images/services/thar.jpg",
-      alt: "Black modified Mahindra Thar customized at Hunterz Car Accessories"
+      // Studio showcase photography
+      image: "assets/images/services/thar-pro.jpg",
+      alt: "Custom stealth-black modified Mahindra Thar with off-road steel bumper, LED halo headlamps, winch, snorkel, roof light bar and deep-dish alloy wheels at Hunterz Car Accessories"
     },
     {
       num: "08",

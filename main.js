@@ -857,6 +857,27 @@
     await Promise.all(workers);
   }
 
+  let initialPageRevealed = false;
+  function revealInitialPage() {
+    if (initialPageRevealed) return;
+    initialPageRevealed = true;
+    preloaderFinished = true;
+    document.documentElement.classList.remove("is-initial-loading");
+    document.body.classList.remove("is-initial-loading");
+    // Wait two paint frames so the hero/route renders visibly before fading out the black loader
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        if (preloaderEl) preloaderEl.classList.add("is-hidden");
+      });
+    });
+  }
+
+  function updatePreloaderProgress(pct) {
+    const clamped = clamp(Math.round(pct), 0, 100);
+    if (preloaderBar) preloaderBar.style.transform = `scaleX(${clamped / 100})`;
+    if (preloaderPct) preloaderPct.textContent = `${String(clamped).padStart(3, "0")}%`;
+  }
+
   async function startFramePreloading(withOverlay) {
     if (framePool.streamingStarted) return;
     framePool.streamingStarted = true;
@@ -881,23 +902,31 @@
 
     if (withOverlay && !preloaderStarted && !reducedMotionQuery.matches) {
       preloaderStarted = true;
-      preloaderEl.classList.remove("is-hidden");
+      if (preloaderEl) preloaderEl.classList.remove("is-hidden");
+      const outerSafetyTimer = window.setTimeout(() => {
+        updatePreloaderProgress(100);
+        revealInitialPage();
+      }, 7500);
+
       await loadHeroFrame(0);
       let done = 1;
+      updatePreloaderProgress((done / initialHeroIndices.length) * 100);
       const restInit = initialHeroIndices.slice(1).map((idx) => async () => {
         await loadHeroFrame(idx);
         done++;
-        const pct = Math.round((done / initialHeroIndices.length) * 100);
-        if (preloaderBar) preloaderBar.style.transform = `scaleX(${pct / 100})`;
-        if (preloaderPct) preloaderPct.textContent = String(pct).padStart(3, "0");
+        updatePreloaderProgress((done / initialHeroIndices.length) * 100);
       });
-      await runQueuedLoads(restInit, 6);
-      preloaderFinished = true;
-      preloaderEl.classList.add("is-hidden");
+      await Promise.race([
+        runQueuedLoads(restInit, 6),
+        new Promise((resolve) => window.setTimeout(resolve, 5500))
+      ]);
+      window.clearTimeout(outerSafetyTimer);
+      updatePreloaderProgress(100);
+      revealInitialPage();
     } else {
-      preloaderFinished = true;
-      preloaderEl.classList.add("is-hidden");
       await loadHeroFrame(0);
+      updatePreloaderProgress(100);
+      revealInitialPage();
       await runQueuedLoads(initialHeroIndices.slice(1).map((idx) => () => loadHeroFrame(idx)), 6);
     }
 
@@ -4791,7 +4820,6 @@
       }
     } else {
       currentRoute = parts[0];
-      preloaderEl.classList.add("is-hidden");
 
       if (!restoreEntry) {
         window.scrollTo(0, 0);
@@ -4815,6 +4843,7 @@
         const y = restoreEntry.scrollY;
         window.requestAnimationFrame(() => window.scrollTo(0, y));
       }
+      revealInitialPage();
     }
 
     // Move keyboard focus to page heading after route render (unless restoring scroll position)

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="is-initial-loading">
 
 <head>
   <meta charset="UTF-8" />
@@ -14,10 +14,52 @@
     rel="stylesheet" />
   <link rel="icon" type="image/png" href="assets/logo/hunterz-logo.png" />
   <link rel="apple-touch-icon" href="assets/logo/hunterz-logo.png" />
-  <link rel="stylesheet" href="styles.css?v=20261228g" />
+  <meta name="theme-color" content="#050505" />
+  <link rel="preload" as="image" href="assets/logo/hunterz-logo.png" fetchpriority="high" />
+  <link rel="preload" as="image" href="b1/ezgif-frame-001.jpg" fetchpriority="high" />
+  <style>
+    html, body { background: #050505; margin: 0; }
+    html.is-initial-loading, body.is-initial-loading { overflow: hidden; }
+    body.is-initial-loading #site-nav,
+    body.is-initial-loading #app,
+    body.is-initial-loading #site-footer,
+    body.is-initial-loading #floating-home,
+    body.is-initial-loading .floating-controls {
+      visibility: hidden;
+      opacity: 0;
+    }
+    #preloader {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: #050505;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #preloader.is-hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+  </style>
+  <noscript>
+    <style>
+      body.is-initial-loading #site-nav,
+      body.is-initial-loading #app,
+      body.is-initial-loading #site-footer,
+      body.is-initial-loading #floating-home,
+      body.is-initial-loading .floating-controls {
+        visibility: visible;
+        opacity: 1;
+      }
+      #preloader { display: none; }
+    </style>
+  </noscript>
+  <link rel="stylesheet" href="styles.css?v=20261228i" />
 </head>
 
-<body>
+<body class="is-initial-loading">
   <!-- GPU-accelerated Unsharp Mask filter for crisp upscaled hero car rendering -->
   <svg width="0" height="0" aria-hidden="true"
     style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;">
@@ -33,17 +75,20 @@
     </defs>
   </svg>
 
-  <!-- Preloader (shown only when landing on home route) -->
-  <div id="preloader" class="preloader is-hidden" role="status" aria-live="polite"
+  <!-- Preloader (instant deep-black showroom loader on initial load) -->
+  <div id="preloader" class="preloader" role="status" aria-live="polite"
     aria-label="Loading Hunterz showcase">
     <div class="preloader-inner">
-      <img src="assets/logo/hunterz-logo.png" alt="Hunterz Car Accessories" class="hz-logo preloader-logo" width="146" height="114" decoding="sync" fetchpriority="high" />
+      <div class="preloader-emblem">
+        <span class="preloader-ring" aria-hidden="true"></span>
+        <img src="assets/logo/hunterz-logo.png" alt="Hunterz Car Accessories" class="hz-logo preloader-logo" width="146" height="114" decoding="sync" fetchpriority="high" />
+      </div>
       <div class="preloader-bar-track" aria-hidden="true">
         <div id="preloader-bar" class="preloader-bar"></div>
       </div>
       <div class="preloader-meta">
         <span class="mono-label">INITIALIZING SHOWROOM</span>
-        <span id="preloader-pct" class="mono-label">000</span>
+        <span id="preloader-pct" class="mono-label">000%</span>
       </div>
     </div>
   </div>
@@ -252,7 +297,7 @@
   <script src="config.js?v=20261228h"></script>
   <script src="products.js?v=20261211b"></script>
   <script src="store.js?v=20261211b"></script>
-  <script src="main.js?v=20261228h"></script>
+  <script src="main.js?v=20261228i"></script>
 </body>
 
 </html>

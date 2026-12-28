@@ -89,6 +89,7 @@
   const heroCache = {
     map: new Map(), // index -> { bmp, lastUsed }
     inFlight: new Set(),
+    failed: new Set(),
     pinned: new Set(),
     activeLoads: 0,
     pendingQueue: [],
@@ -105,6 +106,7 @@
     isMobile: window.innerWidth < CFG.frames.mobileBreakpoint,
     dismantle: new Array(CFG.frames.dismantle.count),
     dismantleLoaded: new Array(CFG.frames.dismantle.count).fill(false),
+    dismantleFailed: new Array(CFG.frames.dismantle.count).fill(false),
     streamingStarted: false
   };
 
@@ -144,6 +146,7 @@
     });
     heroCache.map.clear();
     heroCache.inFlight.clear();
+    heroCache.failed.clear();
     heroCache.pendingQueue.length = 0;
   }
 
@@ -177,6 +180,7 @@
       return Promise.resolve();
     }
     if (heroCache.inFlight.has(index)) return Promise.resolve();
+    if (heroCache.failed.has(index)) return Promise.resolve();
     heroCache.inFlight.add(index);
 
     return new Promise((resolve) => {
@@ -206,6 +210,7 @@
       };
       img.onerror = () => {
         heroCache.inFlight.delete(index);
+        heroCache.failed.add(index);
         resolve();
       };
     });
@@ -215,7 +220,7 @@
     const maxConc = window.innerWidth < CFG.frames.mobileBreakpoint ? 4 : 6;
     while (heroCache.activeLoads < maxConc && heroCache.pendingQueue.length > 0) {
       const idx = heroCache.pendingQueue.shift();
-      if (heroCache.map.has(idx) || heroCache.inFlight.has(idx)) continue;
+      if (heroCache.map.has(idx) || heroCache.inFlight.has(idx) || heroCache.failed.has(idx)) continue;
       heroCache.activeLoads++;
       loadHeroFrame(idx).finally(() => {
         heroCache.activeLoads--;
@@ -237,12 +242,12 @@
 
     const wanted = [];
     for (let i = start; i <= end; i++) {
-      if (!heroCache.map.has(i) && !heroCache.inFlight.has(i)) wanted.push(i);
+      if (!heroCache.map.has(i) && !heroCache.inFlight.has(i) && !heroCache.failed.has(i)) wanted.push(i);
     }
     // Warm shutter-bridge counterpart frames when approaching the v1 -> v2 seam
     if (centerIdx >= n1 - bridge - 12 && centerIdx <= n1 + bridge + 10) {
       for (let i = n1 - bridge; i < Math.min(total, n1 + bridge); i++) {
-        if (!heroCache.map.has(i) && !heroCache.inFlight.has(i)) wanted.push(i);
+        if (!heroCache.map.has(i) && !heroCache.inFlight.has(i) && !heroCache.failed.has(i)) wanted.push(i);
       }
     }
     wanted.sort((a, b) => Math.abs(a - centerIdx) - Math.abs(b - centerIdx));
@@ -791,6 +796,7 @@
     return new Promise((resolve) => {
       if (kind === "hero" && framePool.heroLoaded[index]) return resolve();
       if (kind === "dismantle" && framePool.dismantleLoaded[index]) return resolve();
+      if (kind === "dismantle" && framePool.dismantleFailed[index]) return resolve();
 
       const img = new Image();
       img.decoding = "async";
@@ -817,7 +823,10 @@
       };
 
       img.onload = finish;
-      img.onerror = () => resolve();
+      img.onerror = () => {
+        if (kind === "dismantle") framePool.dismantleFailed[index] = true;
+        resolve();
+      };
     });
   }
 
@@ -912,7 +921,7 @@
     const end = Math.min(total - 1, centerIdx + 12);
     const tasks = [];
     for (let i = start; i <= end; i++) {
-      if (!framePool.dismantleLoaded[i]) {
+      if (!framePool.dismantleLoaded[i] && !framePool.dismantleFailed[i]) {
         tasks.push(() => loadSingleFrame("dismantle", i));
       }
     }

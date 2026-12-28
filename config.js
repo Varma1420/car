@@ -30,13 +30,14 @@ window.HUNTERZ_CONFIG = {
       ]
     },
     dismantle: {
-      count: 94,
-      desktopDir: "assets/frames/dismantle",
-      mobileDir: "assets/frames/dismantle-mobile",
-      prefix: "frame_",
-      pad: 4,
-      ext: "webp",
-      // Verified against dismantle/frame_0001.webp (assembled) -> frame_0094.webp (exploded)
+      videoSrc: "c1.mp4",
+      poster: "f1/ezgif-frame-001.jpg",
+      count: 174,
+      desktopDir: "f1",
+      mobileDir: "f1",
+      prefix: "ezgif-frame-",
+      pad: 3,
+      ext: "jpg",
       reverse: false
     }
   },
@@ -44,7 +45,7 @@ window.HUNTERZ_CONFIG = {
   // Pinned section heights & chapter scroll ranges (0..1)
   sections: {
     heroHeightVh: 720,
-    dismantleHeightVh: 350,
+    dismantleHeightVh: 420,
     heroFadeOutStart: 0.94,
     // Dismantle callouts appear sequentially after 70% progress
     dismantleCalloutsStart: 0.70,

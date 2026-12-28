@@ -1817,7 +1817,7 @@ body.reduced-motion .sticky-stage {
   color: rgba(255, 255, 255, 0.84);
 }
 
-/* Section 3 — Alloy Wheels & Tyres Exploded Engineering Showcase */
+/* Section 3 — Alloy Wheels & Tyres (c1.mp4 / f1 Scroll-Controlled Showcase) */
 #section-dismantle.pinned-wrapper,
 #section-dismantle .sticky-stage,
 #section-dismantle #dismantle-canvas {
@@ -1826,22 +1826,33 @@ body.reduced-motion .sticky-stage {
   box-shadow: none;
 }
 
-#section-dismantle .sticky-stage::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2;
-  background:
-    radial-gradient(ellipse 72% 24% at 50% 2%, rgba(52, 58, 64, 0.34) 0%, transparent 72%),
-    radial-gradient(ellipse 58% 22% at 50% 98%, rgba(204, 85, 0, 0.11) 0%, transparent 74%),
-    linear-gradient(180deg, rgba(0, 0, 0, 0.86) 0%, transparent 11%),
-    linear-gradient(0deg, rgba(0, 0, 0, 0.88) 0%, transparent 11%);
+#section-dismantle .sticky-stage {
+  top: var(--nav-height);
+  height: calc(100vh - var(--nav-height));
+  height: calc(100svh - var(--nav-height));
+}
+
+.rm-dismantle-video-wrap {
+  position: relative;
+  width: min(100%, 1120px);
+  margin: 0 auto;
+  padding: 86px clamp(16px, 4vw, 48px) 84px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rm-dismantle-video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  display: block;
+  background: #000000;
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .dismantle-header {
   position: absolute;
-  top: calc(var(--nav-height) + 10px);
+  top: 20px;
   left: clamp(20px, 3vw, 48px);
   max-width: 24vw;
   z-index: 7;
@@ -2067,29 +2078,33 @@ body.reduced-motion .sticky-stage {
   bottom: 18px;
 }
 
-/* Related Studio Service — Seated below LOOK CLOSER on left so bottom row stays unobstructed */
+/* Related Studio Service — Centered cleanly at bottom below the c1/f1 assembly showcase */
 .dismantle-alignment-pill {
   position: absolute;
-  left: clamp(20px, 3vw, 48px);
-  top: calc(var(--nav-height) + 92px);
-  max-width: 248px;
+  left: 50%;
+  bottom: 22px;
+  top: auto;
+  max-width: min(92vw, 560px);
+  z-index: 7;
   display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-  padding: 8px 11px;
-  background: rgba(12, 12, 14, 0.84);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 14px;
+  padding: 9px 16px;
+  background: rgba(12, 12, 14, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 3px;
   opacity: 0;
-  transform: translate3d(0, 8px, 0);
+  transform: translate3d(-50%, 10px, 0);
   pointer-events: none;
   transition: opacity 0.45s var(--ease), transform 0.45s var(--ease);
 }
 
 .dismantle-alignment-pill.is-visible {
   opacity: 1;
-  transform: translate3d(0, 0, 0);
+  transform: translate3d(-50%, 0, 0);
   pointer-events: auto;
 }
 
@@ -4972,7 +4987,7 @@ body.reduced-motion .sticky-stage {
     grid-template-columns: 1fr;
   }
 
-  /* Mobile Wheel Dismantle Section: uncropped 16:9 scrub + readable stacked cards */
+  /* Mobile LOOK CLOSER Section: compact vertical flow with zero wasted black gaps */
   #section-dismantle.pinned-wrapper {
     height: auto !important;
   }
@@ -4980,14 +4995,14 @@ body.reduced-motion .sticky-stage {
   #section-dismantle .sticky-stage {
     position: relative;
     top: auto;
-    height: auto;
+    height: auto !important;
     min-height: 0;
     overflow: hidden;
     display: flex;
     flex-direction: column;
     justify-content: flex-start;
-    padding: calc(var(--nav-height) + 10px) 0 20px;
-    gap: 8px;
+    padding: 18px 0 22px;
+    gap: 10px;
   }
 
   #section-dismantle .dismantle-header {
@@ -4996,8 +5011,13 @@ body.reduced-motion .sticky-stage {
     top: auto;
     left: auto;
     max-width: none;
-    padding: 0 14px;
+    padding: 0 16px;
+    margin: 0;
     pointer-events: auto;
+  }
+
+  #section-dismantle .dismantle-header .display-store {
+    margin-top: 2px;
   }
 
   #section-dismantle #dismantle-canvas {
@@ -5011,73 +5031,32 @@ body.reduced-motion .sticky-stage {
     flex-shrink: 0;
   }
 
-  #section-dismantle .stage-progress-track {
+  #section-dismantle .dismantle-alignment-pill {
     order: 3;
+    position: static;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+    align-self: stretch;
+    margin: 2px 16px 0;
+    max-width: none;
+    width: auto;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 5px 10px;
+    padding: 10px 12px;
+    text-align: center;
+  }
+
+  #section-dismantle .stage-progress-track {
+    order: 4;
     position: relative;
     left: auto;
     right: auto;
     bottom: auto;
     height: 2px;
-    margin-top: -8px;
+    margin-top: 6px;
     flex-shrink: 0;
-  }
-
-  #section-dismantle .dismantle-callouts-layer {
-    order: 4;
-    position: relative;
-    inset: auto;
-    padding: 4px 12px 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    pointer-events: auto;
-  }
-
-  #section-dismantle .dismantle-wheel-box,
-  #section-dismantle .dismantle-svg {
-    display: none;
-  }
-
-  #section-dismantle .dismantle-cards-grid {
-    position: relative;
-    inset: auto;
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 8px;
-    pointer-events: auto;
-  }
-
-  #section-dismantle .callout-card-btn {
-    position: static;
-    opacity: 1;
-    transform: none;
-    pointer-events: auto;
-  }
-
-  #section-dismantle .callout-card {
-    width: 100%;
-    padding: 9px 11px;
-    background: rgba(14, 14, 16, 0.94);
-  }
-
-  #section-dismantle .callout-sub {
-    font-size: 12px;
-  }
-
-  #section-dismantle .callout-desc {
-    display: block;
-    font-size: 11px;
-    margin-top: 2px;
-  }
-
-  #section-dismantle .dismantle-alignment-pill {
-    position: static;
-    opacity: 1;
-    transform: none;
-    pointer-events: auto;
-    flex-wrap: wrap;
-    gap: 6px 10px;
-    padding: 8px 10px;
   }
 
   .shop-search-wrap {

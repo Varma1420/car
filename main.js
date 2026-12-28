@@ -85,6 +85,7 @@
   // Frame caches (v1/b1 -> v2/b2 LRU ImageBitmap cache for hero; dismantle sequence for wheel section)
   let frameLoadedTick = 0;
   let heroScrollTrigger = null;
+  let dismantleScrollTrigger = null;
   const heroCache = {
     map: new Map(), // index -> { bmp, lastUsed }
     inFlight: new Set(),
@@ -93,6 +94,13 @@
     pendingQueue: [],
     focusIdx: 0
   };
+  // Authentic right-side standing pylon signboard (real hunterz-logo.png + crisp service plaques)
+  const heroAuthenticPylon = new Image();
+  heroAuthenticPylon.decoding = "async";
+  heroAuthenticPylon.onload = () => {
+    frameLoadedTick++;
+  };
+  heroAuthenticPylon.src = "assets/images/hunterz-pylon-authentic.png?v=20261228a";
   const framePool = {
     isMobile: window.innerWidth < CFG.frames.mobileBreakpoint,
     dismantle: new Array(CFG.frames.dismantle.count),
@@ -365,8 +373,7 @@
     if (framePool.isMobile === mobileNow) return;
     framePool.isMobile = mobileNow;
     clearHeroCache();
-    framePool.dismantle = new Array(CFG.frames.dismantle.count);
-    framePool.dismantleLoaded = new Array(CFG.frames.dismantle.count).fill(false);
+    // f1/ is shared across desktop and mobile, so preserve loaded dismantle frames
     framePool.streamingStarted = false;
     if (currentRoute === "home") {
       startFramePreloading(false);
@@ -888,13 +895,32 @@
       }
     };
     queueDis(0);
-    [8, 4, 2, 1].forEach((stride) => {
+    [16, 8, 4, 2, 1].forEach((stride) => {
       for (let i = 0; i < totalDis; i += stride) queueDis(i);
     });
     queueDis(totalDis - 1);
 
     prefetchHeroWindow(0);
-    await Promise.all([runQueuedLoads(pinnedTasks, 4), runQueuedLoads(dismantleTasks, 4)]);
+    await Promise.all([runQueuedLoads(pinnedTasks, 4), runQueuedLoads(dismantleTasks, 6)]);
+  }
+
+  let dismantlePrefetchActive = false;
+  function prefetchDismantleWindow(centerIdx) {
+    if (dismantlePrefetchActive) return;
+    const total = CFG.frames.dismantle.count;
+    const start = Math.max(0, centerIdx - 6);
+    const end = Math.min(total - 1, centerIdx + 12);
+    const tasks = [];
+    for (let i = start; i <= end; i++) {
+      if (!framePool.dismantleLoaded[i]) {
+        tasks.push(() => loadSingleFrame("dismantle", i));
+      }
+    }
+    if (!tasks.length) return;
+    dismantlePrefetchActive = true;
+    runQueuedLoads(tasks, 4).finally(() => {
+      dismantlePrefetchActive = false;
+    });
   }
 
   function findNearestLoadedImage(kind, targetIndex) {
@@ -920,7 +946,76 @@
     return c * c * c * (c * (c * 6 - 15) + 10);
   }
 
-  function drawHeroBitmapLayer(ctx, bmp, W, H, extraScale, alpha, isCompact, yAnchor = 0.25) {
+  // Sub-pixel measured pylon tracking keyframes (shield center relative to b2/001)
+  const PYLON_BASE = {
+    nx: 1698 / 1920,
+    ny: 200 / 1080,
+    nw: 198 / 1920,
+    nh: 468 / 1080,
+    cx: 0.92636,
+    cy: 0.23527
+  };
+  const B2_PYLON_KEYS = [
+    [0, 0.0, 0.0, 1.0],
+    [24, 0.00029, -0.00023, 1.0],
+    [49, 0.00176, -0.00113, 1.0],
+    [74, 0.00398, -0.00474, 1.0],
+    [99, 0.00452, -0.00616, 1.0],
+    [124, 0.00344, -0.00632, 1.0],
+    [149, 0.00339, -0.00666, 1.0],
+    [174, 0.00315, -0.00748, 1.0],
+    [192, 0.00348, -0.00742, 1.0]
+  ];
+  const B1_PYLON_KEYS = [
+    [0, 0.01200, -0.00267, 1.000],
+    [4, 0.01299, -0.00314, 1.002],
+    [9, 0.01405, -0.00481, 1.005],
+    [14, 0.01620, -0.00701, 1.010],
+    [19, 0.01900, -0.00952, 1.018],
+    [24, 0.02300, -0.01186, 1.024],
+    [29, 0.02800, -0.01525, 1.032],
+    [34, 0.03292, -0.01765, 1.042],
+    [39, 0.03822, -0.02460, 1.055],
+    [44, 0.04326, -0.02993, 1.068],
+    [49, 0.04907, -0.03566, 1.080],
+    [54, 0.05568, -0.04108, 1.092],
+    [59, 0.06200, -0.04600, 1.105]
+  ];
+
+  function interpPylonSpec(keys, frameIdx, alpha) {
+    let a = keys[0];
+    let b = keys[keys.length - 1];
+    for (let i = 0; i < keys.length - 1; i++) {
+      if (frameIdx >= keys[i][0] && frameIdx <= keys[i + 1][0]) {
+        a = keys[i];
+        b = keys[i + 1];
+        break;
+      }
+    }
+    const span = Math.max(1, b[0] - a[0]);
+    const t = clamp((frameIdx - a[0]) / span, 0, 1);
+    const dx = a[1] + (b[1] - a[1]) * t;
+    const dy = a[2] + (b[2] - a[2]) * t;
+    const sc = a[3] + (b[3] - a[3]) * t;
+    // Scale around the orange shield center so the authentic logo & plaques stay locked
+    const nw = PYLON_BASE.nw * sc;
+    const nh = PYLON_BASE.nh * sc;
+    const nx = PYLON_BASE.cx + dx - (PYLON_BASE.cx - PYLON_BASE.nx) * sc;
+    const ny = PYLON_BASE.cy + dy - (PYLON_BASE.cy - PYLON_BASE.ny) * sc;
+    return { nx, ny, nw, nh, alpha };
+  }
+
+  function computeB1PylonTransform(idx1) {
+    if (idx1 >= 62) return null;
+    const alpha = idx1 <= 50 ? 1.0 : 1.0 - smoothstep01((idx1 - 50) / 12);
+    return interpPylonSpec(B1_PYLON_KEYS, idx1, alpha);
+  }
+
+  function computeB2PylonTransform(b2Local) {
+    return interpPylonSpec(B2_PYLON_KEYS, b2Local, 1.0);
+  }
+
+  function drawHeroBitmapLayer(ctx, bmp, W, H, extraScale, alpha, isCompact, yAnchor = 0.25, pylonSpec = null) {
     if (!bmp) return;
     const sw = bmp.width || bmp.naturalWidth || bmp.videoWidth;
     const sh = bmp.height || bmp.naturalHeight || bmp.videoHeight;
@@ -956,6 +1051,23 @@
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.drawImage(bmp, drawX, drawY, drawW, drawH);
+
+    // Draw crisp authentic standing pylon logo + service plaques locked to pylon keyframes
+    if (
+      pylonSpec &&
+      pylonSpec.alpha > 0.01 &&
+      heroAuthenticPylon.complete &&
+      heroAuthenticPylon.naturalWidth > 0
+    ) {
+      ctx.globalAlpha = alpha * pylonSpec.alpha;
+      ctx.drawImage(
+        heroAuthenticPylon,
+        drawX + pylonSpec.nx * drawW,
+        drawY + pylonSpec.ny * drawH,
+        pylonSpec.nw * drawW,
+        pylonSpec.nh * drawH
+      );
+    }
     ctx.restore();
 
     if (alpha > 0.55) {
@@ -999,7 +1111,8 @@
       prefetchHeroWindow(idx1);
       const res1 = findNearestHeroBitmap(idx1);
       const yAnchor1 = 0.0 + smoothstep01((idx1 - 16) / 140) * 0.44;
-      if (res1.bmp) drawHeroBitmapLayer(ctx, res1.bmp, W, H, 1.0, 1.0, isCompact, yAnchor1);
+      const pylon1 = computeB1PylonTransform(idx1);
+      if (res1.bmp) drawHeroBitmapLayer(ctx, res1.bmp, W, H, 1.0, 1.0, isCompact, yAnchor1, pylon1);
       return { exact: res1.exact, key: `v1:${idx1}` };
     } else if (t <= n1 - 1) {
       // Seamless shutter-closed match-dissolve bridge (b1 226..239 -> b2 001..014)
@@ -1007,11 +1120,12 @@
       const blend = smootherstep01(local);
       const idx1 = clamp(Math.round(t), 0, n1 - 1);
       const idx2 = clamp(n1 + Math.round(t - (n1 - bridge)), n1, n1 + n2 - 1);
+      const b2Local = idx2 - n1;
       prefetchHeroWindow(idx2);
       const res1 = findNearestHeroBitmap(idx1);
       const res2 = findNearestHeroBitmap(idx2);
-      if (res1.bmp) drawHeroBitmapLayer(ctx, res1.bmp, W, H, 1.0 - blend * 0.035, 1.0, isCompact, 0.44);
-      if (res2.bmp) drawHeroBitmapLayer(ctx, res2.bmp, W, H, 1.0 + (1 - blend) * 0.035, blend, isCompact, 0.02);
+      if (res1.bmp) drawHeroBitmapLayer(ctx, res1.bmp, W, H, 1.0 - blend * 0.035, 1.0, isCompact, 0.44, null);
+      if (res2.bmp) drawHeroBitmapLayer(ctx, res2.bmp, W, H, 1.0 + (1 - blend) * 0.035, blend, isCompact, 0.02, computeB2PylonTransform(b2Local));
       return { exact: res1.exact && res2.exact, key: `b:${idx1}:${idx2}` };
     } else {
       // Video 2 (v2 / b2) solo
@@ -1020,7 +1134,7 @@
       prefetchHeroWindow(idx2);
       const res2 = findNearestHeroBitmap(idx2);
       const yAnchor2 = 0.0 + smoothstep01(b2Local / Math.max(1, n2 - 1)) * 0.16;
-      if (res2.bmp) drawHeroBitmapLayer(ctx, res2.bmp, W, H, 1.0, 1.0, isCompact, yAnchor2);
+      if (res2.bmp) drawHeroBitmapLayer(ctx, res2.bmp, W, H, 1.0, 1.0, isCompact, yAnchor2, computeB2PylonTransform(b2Local));
       return { exact: res2.exact, key: `v2:${idx2}` };
     }
   }
@@ -1144,33 +1258,21 @@
 
     let drawW, drawH, drawX, drawY;
     if (isDismantle) {
-      // Wheel dismantle: fit 100% uncropped wheel & exploded components inside safe callout stage
-      const safeTop = !isMobileCanvas
-        ? Math.round((rect.width < 1180 ? 156 : 168) * dpr)
-        : Math.round(4 * dpr);
-      const safeBottom = Math.round((isMobileCanvas ? 4 : 104) * dpr);
-      const safeSide = Math.round((isMobileCanvas ? 4 : 24) * dpr);
-      const availW = Math.max(40, targetW - safeSide * 2);
-      const availH = Math.max(40, targetH - safeTop - safeBottom);
-      const availRatio = availW / availH;
-
-      if (availRatio > imgRatio) {
-        drawH = availH;
-        drawW = availH * imgRatio;
+      // c1/f1 LOOK CLOSER sequence: clean full-bleed 16:9 rendering with zero dark shadows/vignettes
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      if (isMobileCanvas) {
+        const scale = Math.min(targetW / img.naturalWidth, targetH / img.naturalHeight);
+        drawW = Math.round(img.naturalWidth * scale);
+        drawH = Math.round(img.naturalHeight * scale);
+        drawX = Math.round((targetW - drawW) / 2);
+        drawY = Math.round((targetH - drawH) / 2);
       } else {
-        drawW = availW;
-        drawH = availW / imgRatio;
-      }
-      drawX = (targetW - drawW) / 2;
-      drawY = safeTop + (availH - drawH) / 2;
-
-      const calloutsLayer = document.getElementById("dismantle-callouts");
-      if (calloutsLayer) {
-        calloutsLayer.style.setProperty("--w-x", (drawX / dpr).toFixed(2) + "px");
-        calloutsLayer.style.setProperty("--w-y", (drawY / dpr).toFixed(2) + "px");
-        calloutsLayer.style.setProperty("--w-w", (drawW / dpr).toFixed(2) + "px");
-        calloutsLayer.style.setProperty("--w-h", (drawH / dpr).toFixed(2) + "px");
-        syncDismantleConnectors();
+        const scale = Math.max(targetW / img.naturalWidth, targetH / img.naturalHeight);
+        drawW = Math.round(img.naturalWidth * scale);
+        drawH = Math.round(img.naturalHeight * scale);
+        drawX = Math.round((targetW - drawW) / 2);
+        drawY = 0;
       }
       ctx.drawImage(img, drawX, drawY, drawW, drawH);
       removeCornerSparkle(ctx, drawX, drawY, drawW, drawH, targetW, targetH);
@@ -1344,6 +1446,10 @@
       try { heroScrollTrigger.kill(); } catch { }
       heroScrollTrigger = null;
     }
+    if (dismantleScrollTrigger) {
+      try { dismantleScrollTrigger.kill(); } catch { }
+      dismantleScrollTrigger = null;
+    }
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
       rafId = null;
@@ -1360,85 +1466,6 @@
     const moreServices = CFG.services.filter((s) => !s.featured);
     const featuredProducts = PRODUCTS.filter((p) => p.featured).slice(0, 4);
     const statementWords = "We enhance the way you experience your car".split(" ");
-    const dismantleParts = [
-      {
-        id: "tyre",
-        category: "TYRE ASSEMBLY",
-        name: "PREMIUM PERFORMANCE TYRE",
-        desc: "High-performance rubber compound with precision-engineered tread patterns.",
-        dotX: 12.2,
-        dotY: 54.0,
-        edge: "bottom",
-        posClass: "pos-tyre",
-        threshold: 0.56
-      },
-      {
-        id: "barrel",
-        category: "INNER BARREL",
-        name: "ALLOY WHEEL BARREL",
-        desc: "Deep-dish forged outer barrel structure.",
-        dotX: 30.2,
-        dotY: 31.5,
-        edge: "top",
-        posClass: "pos-barrel",
-        threshold: 0.62
-      },
-      {
-        id: "rim",
-        category: "ALLOY WHEEL",
-        name: "MULTI-SPOKE ALLOY RIM",
-        desc: "Lightweight multi-spoke alloy construction with a precision-machined finish.",
-        dotX: 55.2,
-        dotY: 24.5,
-        edge: "top",
-        posClass: "pos-rim",
-        threshold: 0.68
-      },
-      {
-        id: "cap",
-        category: "HUB COVER",
-        name: "CENTRE CAP",
-        desc: "Precision-fitted centre hub cover for a clean wheel finish.",
-        dotX: 67.6,
-        dotY: 49.0,
-        edge: "top",
-        posClass: "pos-cap",
-        threshold: 0.74
-      },
-      {
-        id: "bolts",
-        category: "FASTENERS",
-        name: "WHEEL BOLTS / LUG NUTS",
-        desc: "High-strength precision fasteners securing the wheel assembly.",
-        dotX: 74.6,
-        dotY: 60.8,
-        edge: "bottom",
-        posClass: "pos-bolts",
-        threshold: 0.79
-      },
-      {
-        id: "disc",
-        category: "BRAKE ROTOR",
-        name: "VENTILATED BRAKE DISC",
-        desc: "Cross-drilled ventilated rotor designed for effective heat dissipation.",
-        dotX: 82.0,
-        dotY: 63.5,
-        edge: "bottom",
-        posClass: "pos-disc",
-        threshold: 0.84
-      },
-      {
-        id: "caliper",
-        category: "BRAKE SYSTEM",
-        name: "BRAKE CALIPER",
-        desc: "High-performance braking caliper providing controlled braking force.",
-        dotX: 91.6,
-        dotY: 46.5,
-        edge: "top",
-        posClass: "pos-caliper",
-        threshold: 0.88
-      }
-    ];
 
     const isReduced = reducedMotionQuery.matches;
 
@@ -1594,14 +1621,9 @@
         </div>
       </section>
 
-      <!-- SECTION 3 — ALLOY WHEELS & TYRES EXPLODED ENGINEERING VIEW -->
-      <section id="section-dismantle" class="pinned-wrapper" style="height: ${CFG.sections.dismantleHeightVh}vh;" aria-label="Alloy Wheels and Tyres Breakdown">
+      <!-- SECTION 3 — ALLOY WHEELS & TYRES (c1.mp4 / f1 Scroll-Controlled Showcase) -->
+      <section id="section-dismantle" class="pinned-wrapper" style="height: ${CFG.sections.dismantleHeightVh}vh;" aria-label="Alloy Wheels and Tyres Showcase">
         <div class="sticky-stage">
-          ${isReduced
-        ? `<div class="rm-gallery" id="rm-dismantle-gallery"></div>`
-        : `<canvas id="dismantle-canvas" class="scrub-canvas"></canvas>`
-      }
-
           <div class="dismantle-header">
             <span class="mono-label orange">ALLOY WHEELS &amp; TYRES</span>
             <h2 class="display-store reveal-headline">
@@ -1609,64 +1631,17 @@
             </h2>
           </div>
 
-          <div id="dismantle-callouts" class="dismantle-callouts-layer">
-            <svg id="dismantle-svg" class="dismantle-svg" aria-hidden="true">
-              ${dismantleParts
-        .map(
-          (c, idx) => `
-                  <polyline class="callout-line" data-callout-idx="${idx}" data-part-id="${c.id}"
-                        data-dot-x="${c.dotX}" data-dot-y="${c.dotY}" data-edge="${c.edge}"
-                        points="0,0 0,0"
-                        pathLength="100"
-                        style="opacity: ${isReduced ? 1 : 0};" />`
-        )
-        .join("")}
-            </svg>
+          ${isReduced
+        ? `<div class="rm-dismantle-video-wrap">
+               <video class="rm-dismantle-video" src="${escapeHtml(CFG.frames.dismantle.videoSrc)}" poster="${escapeHtml(CFG.frames.dismantle.poster)}" controls playsinline muted preload="metadata"></video>
+             </div>`
+        : `<canvas id="dismantle-canvas" class="scrub-canvas" aria-label="Scroll-controlled alloy wheels and automotive assembly animation"></canvas>`
+      }
 
-            <div class="dismantle-wheel-box" aria-hidden="true">
-              ${dismantleParts
-        .map(
-          (c, idx) => `
-                  <button type="button"
-                          class="callout-dot-btn ${isReduced ? "is-visible" : ""}"
-                          data-callout-idx="${idx}"
-                          data-part-id="${c.id}"
-                          aria-label="Inspect ${c.name}"
-                          style="left: ${c.dotX}%; top: ${c.dotY}%; pointer-events: auto;">
-                    <span class="callout-dot"></span>
-                  </button>`
-        )
-        .join("")}
-            </div>
-
-            <div class="dismantle-cards-grid">
-              ${dismantleParts
-        .map(
-          (c, idx) => `
-                  <button type="button"
-                          class="callout-item callout-card-btn ${c.posClass} ${isReduced ? "is-visible" : ""}"
-                          data-callout-idx="${idx}"
-                          data-part-id="${c.id}"
-                          data-threshold="${c.threshold}"
-                          aria-pressed="false">
-                    <span class="callout-card">
-                      <span class="callout-card-head">
-                        <span class="callout-card-pip" aria-hidden="true"></span>
-                        <span class="mono-label orange">${c.category}</span>
-                      </span>
-                      <span class="callout-sub">${c.name}</span>
-                      <span class="callout-desc">${c.desc}</span>
-                    </span>
-                  </button>`
-        )
-        .join("")}
-            </div>
-
-            <div id="dismantle-alignment-pill" class="dismantle-alignment-pill ${isReduced ? "is-visible" : ""}">
-              <span class="alignment-tag">RELATED SERVICE</span>
-              <span class="alignment-title">WHEEL ALIGNMENT — Precision Wheel Alignment</span>
-              <a href="#/services" class="text-link-orange" id="alignment-service-link">View Alignment Service &rarr;</a>
-            </div>
+          <div id="dismantle-alignment-pill" class="dismantle-alignment-pill ${isReduced ? "is-visible" : ""}">
+            <span class="alignment-tag">RELATED SERVICE</span>
+            <span class="alignment-title">WHEEL ALIGNMENT — Precision Wheel Alignment</span>
+            <a href="#/services" class="text-link-orange" id="alignment-service-link">View Alignment Service &rarr;</a>
           </div>
 
           <div class="stage-progress-track" aria-hidden="true">
@@ -1958,37 +1933,10 @@
     homeEffectsActive = true;
     const isReduced = reducedMotionQuery.matches;
 
-    // 1. Reduced-motion static frames (rendered on canvas so sparkle cleanup applies)
+    // 1. Reduced-motion uses native HTML5 video controls for both Hero and LOOK CLOSER
     if (isReduced) {
-      const renderReducedCardCanvas = (canvas, kind, idx) => {
-        if (!canvas) return;
-        const img = new Image();
-        img.decoding = "async";
-        img.src = getFrameUrl(kind, idx);
-        img.onload = () => drawFrameToCanvas(canvas, img);
-      };
-
       const heroGal = document.getElementById("rm-hero-gallery");
       void heroGal;
-
-      const disGal = document.getElementById("rm-dismantle-gallery");
-      if (disGal) {
-        const firstIdx = CFG.frames.dismantle.reverse ? CFG.frames.dismantle.count - 1 : 0;
-        const lastIdx = CFG.frames.dismantle.reverse ? 0 : CFG.frames.dismantle.count - 1;
-        disGal.innerHTML = `
-          <div class="rm-frame-card">
-            <canvas class="rm-frame-canvas" data-rm-kind="dismantle" data-rm-idx="${firstIdx}" aria-label="Assembled alloy wheel and brake assembly"></canvas>
-            <span class="mono-label orange">ASSEMBLED</span>
-          </div>
-          <div class="rm-frame-card">
-            <canvas class="rm-frame-canvas" data-rm-kind="dismantle" data-rm-idx="${lastIdx}" aria-label="Exploded alloy wheel, tyre, rim barrel, hub, disc and caliper"></canvas>
-            <span class="mono-label orange">EXPLODED BREAKDOWN</span>
-          </div>
-        `;
-        disGal.querySelectorAll(".rm-frame-canvas").forEach((c) => {
-          renderReducedCardCanvas(c, "dismantle", Number(c.getAttribute("data-rm-idx")));
-        });
-      }
     }
 
     // 2. Headline & accordion entrance IntersectionObservers
@@ -2028,63 +1976,18 @@
       });
     }
 
-    // 2b. Exploded wheel interactive component exploration + related alignment service link
-    const dismantleLayer = document.getElementById("dismantle-callouts");
-    if (dismantleLayer) {
-      const partCards = Array.from(dismantleLayer.querySelectorAll(".callout-card-btn"));
-      const partDots = Array.from(dismantleLayer.querySelectorAll(".callout-dot-btn"));
-      const partLines = Array.from(dismantleLayer.querySelectorAll(".callout-line"));
-      let selectedPartIdx = -1;
-
-      const setSelectedPart = (idx) => {
-        selectedPartIdx = idx;
-        dismantleLayer.classList.toggle("has-selection", idx >= 0);
-        partCards.forEach((c, i) => {
-          const active = i === idx;
-          c.classList.toggle("is-selected", active);
-          c.setAttribute("aria-pressed", active ? "true" : "false");
-        });
-        partDots.forEach((d, i) => d.classList.toggle("is-selected", i === idx));
-        partLines.forEach((l, i) => l.classList.toggle("is-selected", i === idx));
-      };
-
-      const bindPartEvents = (el, idx) => {
-        el.addEventListener("mouseenter", () => {
-          if (window.innerWidth >= 768) setSelectedPart(idx);
-        });
-        el.addEventListener("mouseleave", () => {
-          if (window.innerWidth >= 768 && dismantleLayer.dataset.lockedIdx !== String(idx)) {
-            setSelectedPart(dismantleLayer.dataset.lockedIdx ? Number(dismantleLayer.dataset.lockedIdx) : -1);
-          }
-        });
-        el.addEventListener("click", () => {
-          const alreadyLocked = dismantleLayer.dataset.lockedIdx === String(idx);
-          if (alreadyLocked) {
-            delete dismantleLayer.dataset.lockedIdx;
-            setSelectedPart(-1);
-          } else {
-            dismantleLayer.dataset.lockedIdx = String(idx);
-            setSelectedPart(idx);
-          }
-        });
-      };
-
-      partCards.forEach((c, i) => bindPartEvents(c, i));
-      partDots.forEach((d, i) => bindPartEvents(d, i));
-      window.requestAnimationFrame(syncDismantleConnectors);
-
-      const alignLink = document.getElementById("alignment-service-link");
-      if (alignLink) {
-        alignLink.addEventListener("click", (e) => {
-          e.preventDefault();
-          const row = document.getElementById("service-alignment");
-          scrollToWithNavOffset(row || document.getElementById("section-services"));
-          if (row) {
-            row.classList.add("is-target-highlight");
-            window.setTimeout(() => row.classList.remove("is-target-highlight"), 1500);
-          }
-        });
-      }
+    // 2b. Related alignment service link inside LOOK CLOSER section
+    const alignLink = document.getElementById("alignment-service-link");
+    if (alignLink) {
+      alignLink.addEventListener("click", (e) => {
+        e.preventDefault();
+        const row = document.getElementById("service-alignment");
+        scrollToWithNavOffset(row || document.getElementById("section-services"));
+        if (row) {
+          row.classList.add("is-target-highlight");
+          window.setTimeout(() => row.classList.remove("is-target-highlight"), 1500);
+        }
+      });
     }
 
     // 3. Enquiry buttons -> scroll + preselect service
@@ -2237,9 +2140,6 @@
     const dismantleStage = dismantleWrapper ? dismantleWrapper.querySelector(".sticky-stage") : null;
     const dismantleCanvas = document.getElementById("dismantle-canvas");
     const dismantleProgressFill = document.getElementById("dismantle-progress-fill");
-    const calloutItems = Array.from(document.querySelectorAll(".callout-card-btn"));
-    const calloutDots = Array.from(document.querySelectorAll(".callout-dot-btn"));
-    const calloutLines = Array.from(document.querySelectorAll(".callout-line"));
     const alignmentPill = document.getElementById("dismantle-alignment-pill");
 
     const statementEl = document.getElementById("section-statement");
@@ -2261,11 +2161,15 @@
     let lastDisProgress = -1;
     let lastCalloutMask = -1;
 
-    // Register GSAP ScrollTrigger for bidirectional scrubbed timeline (graceful native fallback if offline)
+    // Register GSAP ScrollTrigger for bidirectional scrubbed timelines (graceful native fallback if offline)
     const gsapScrollState = { progress: 0 };
+    const dismantleScrollState = { progress: 0 };
     const useGsapScroll = Boolean(heroWrapper && window.gsap && window.ScrollTrigger);
-    if (useGsapScroll) {
+    const useDismantleGsap = Boolean(dismantleWrapper && window.gsap && window.ScrollTrigger);
+    if (useGsapScroll || useDismantleGsap) {
       window.gsap.registerPlugin(window.ScrollTrigger);
+    }
+    if (useGsapScroll) {
       if (heroScrollTrigger) {
         try { heroScrollTrigger.kill(); } catch { }
         heroScrollTrigger = null;
@@ -2281,6 +2185,23 @@
         }
       });
       gsapScrollState.progress = clamp(heroScrollTrigger.progress || 0, 0, 1);
+    }
+    if (useDismantleGsap) {
+      if (dismantleScrollTrigger) {
+        try { dismantleScrollTrigger.kill(); } catch { }
+        dismantleScrollTrigger = null;
+      }
+      dismantleScrollTrigger = window.ScrollTrigger.create({
+        trigger: dismantleWrapper,
+        start: "top top",
+        end: "bottom bottom",
+        scrub: 0.35,
+        invalidateOnRefresh: true,
+        onUpdate: (self) => {
+          dismantleScrollState.progress = clamp(self.progress, 0, 1);
+        }
+      });
+      dismantleScrollState.progress = clamp(dismantleScrollTrigger.progress || 0, 0, 1);
     }
 
     const onResize = () => {
@@ -2445,35 +2366,38 @@
         }
       }
 
-      // 3. Unified Wheel Dismantle Scroll-Scrubbed Canvas (progressive from first frame on entry)
+      // 3. LOOK CLOSER (c1.mp4 / f1) Bidirectional Scroll-Scrubbed Canvas
       if (dismantleWrapper && dismantleCanvas) {
         const disRect = dismantleWrapper.getBoundingClientRect();
         const disNear = forceRedraw || (disRect.bottom > -120 && disRect.top < vh + 120);
         if (disNear) {
           let progress;
           if (isMobileView) {
+            const navH = navEl ? navEl.offsetHeight : 64;
             const canvasRect = dismantleCanvas.getBoundingClientRect();
-            progress = clamp((vh * 0.92 - canvasRect.top) / Math.max(1, vh * 0.92 - 92), 0, 1);
+            progress = clamp((vh * 0.92 - canvasRect.top) / Math.max(1, vh * 0.92 - (navH + 24)), 0, 1);
           } else {
             const disStageH = dismantleStage ? dismantleStage.offsetHeight : vh;
-            const denom = Math.max(1, dismantleWrapper.offsetHeight - Math.max(disStageH, vh));
-            if (disRect.top > 0) {
-              progress = clamp((vh * 0.88 - disRect.top) / Math.max(1, vh * 0.88), 0, 1) * 0.22;
-            } else {
-              progress = 0.22 + clamp(-disRect.top / denom, 0, 1) * 0.78;
-            }
+            const denom = Math.max(1, dismantleWrapper.offsetHeight - disStageH);
+            progress = useDismantleGsap
+              ? dismantleScrollState.progress
+              : clamp(-disRect.top / denom, 0, 1);
           }
+
           const maxIdx = CFG.frames.dismantle.count - 1;
           const targetFrame = CFG.frames.dismantle.reverse
-            ? maxIdx - Math.round(progress * maxIdx)
-            : Math.round(progress * maxIdx);
+            ? maxIdx - progress * maxIdx
+            : progress * maxIdx;
 
-          const lerp = isMobileView ? 0.28 : 0.24;
+          // Frame-rate-independent exponential damping for silky scroll scrubbing
+          const disAlpha = 1 - Math.exp(-15 * dt);
           dismantleCurrent =
-            Math.abs(targetFrame - dismantleCurrent) < 0.08
+            Math.abs(targetFrame - dismantleCurrent) < 0.05
               ? targetFrame
-              : dismantleCurrent + (targetFrame - dismantleCurrent) * lerp;
-          const roundedDis = Math.round(dismantleCurrent);
+              : dismantleCurrent + (targetFrame - dismantleCurrent) * disAlpha;
+          const roundedDis = clamp(Math.round(dismantleCurrent), 0, maxIdx);
+
+          prefetchDismantleWindow(roundedDis);
 
           const needDisUpgrade = framesUpdated && !dismantleLastDrawnExact && framePool.dismantleLoaded[roundedDis];
           if (roundedDis !== dismantleLastDrawn || forceRedraw || needDisUpgrade) {
@@ -2488,26 +2412,10 @@
           if (Math.abs(progress - lastDisProgress) > 0.001 || forceRedraw) {
             lastDisProgress = progress;
             if (dismantleProgressFill) dismantleProgressFill.style.transform = `scaleX(${progress})`;
-
-            let mask = 0;
-            calloutItems.forEach((item, idx) => {
-              const threshold = Number(item.getAttribute("data-threshold") || (0.2 + idx * 0.1));
-              if (progress >= threshold) mask |= (1 << idx);
-            });
-            const showAlign = progress >= 0.88;
-            const combinedMask = mask | (showAlign ? (1 << 10) : 0);
-
-            if (combinedMask !== lastCalloutMask || forceRedraw) {
-              lastCalloutMask = combinedMask;
-              calloutItems.forEach((item, idx) => {
-                const show = Boolean(mask & (1 << idx));
-                item.classList.toggle("is-visible", show);
-                if (calloutDots[idx]) calloutDots[idx].classList.toggle("is-visible", show);
-                if (calloutLines[idx]) {
-                  calloutLines[idx].style.opacity = show ? "1" : "0";
-                  calloutLines[idx].classList.toggle("is-drawn", show);
-                }
-              });
+            const showAlign = isMobileView || progress >= 0.72;
+            const alignMask = showAlign ? 1 : 0;
+            if (alignMask !== lastCalloutMask || forceRedraw) {
+              lastCalloutMask = alignMask;
               if (alignmentPill) alignmentPill.classList.toggle("is-visible", showAlign);
             }
           }

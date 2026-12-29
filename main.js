@@ -35,8 +35,7 @@
   const bookingDrawerClose = document.getElementById("booking-drawer-close");
   const backToTopBtn = document.getElementById("back-to-top");
   const preloaderEl = document.getElementById("preloader");
-  const preloaderBar = document.getElementById("preloader-bar");
-  const preloaderPct = document.getElementById("preloader-pct");
+  const preloaderVideo = document.getElementById("preloader-video");
   const grainCanvas = document.getElementById("grain-canvas");
 
   const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -857,25 +856,176 @@
     await Promise.all(workers);
   }
 
+  const PRELOADER_PLAYBACK_RATE = 1.5;
+  const PRELOADER_MIN_DISPLAY_MS = 2650;
   let initialPageRevealed = false;
+  let siteReadyForReveal = false;
+  let preloaderMinTimeElapsed = false;
+  let preloaderVideoCleaned = false;
+  let preloaderFallbackTimer = null;
+  let preloaderMinTimer = null;
+  let preloaderOuterSafetyTimer = null;
+  let preloaderCleanupTimer = null;
+
+  function showPreloaderFallback() {
+    if (preloaderEl) preloaderEl.classList.add("is-fallback");
+  }
+
+  function clearPreloaderFallback() {
+    if (preloaderFallbackTimer) {
+      window.clearTimeout(preloaderFallbackTimer);
+      preloaderFallbackTimer = null;
+    }
+    if (preloaderEl) preloaderEl.classList.remove("is-fallback");
+  }
+
+  function applyPreloaderRate() {
+    if (!preloaderVideo) return;
+    try {
+      preloaderVideo.defaultPlaybackRate = PRELOADER_PLAYBACK_RATE;
+      preloaderVideo.playbackRate = PRELOADER_PLAYBACK_RATE;
+    } catch { }
+  }
+
+  function onPreloaderVideoReady() {
+    clearPreloaderFallback();
+    if (preloaderVideo) preloaderVideo.classList.add("is-ready");
+    applyPreloaderRate();
+  }
+
+  function onPreloaderVideoEnded() {
+    preloaderMinTimeElapsed = true;
+    if (preloaderMinTimer) {
+      window.clearTimeout(preloaderMinTimer);
+      preloaderMinTimer = null;
+    }
+    if (!siteReadyForReveal && preloaderVideo) {
+      // Hold cleanly on the assembled final HUNTERZ logo frame until site resources finish
+      try { preloaderVideo.pause(); } catch { }
+    }
+    tryRevealInitialPage();
+  }
+
+  function cleanupPreloaderVideo() {
+    if (preloaderVideoCleaned) return;
+    preloaderVideoCleaned = true;
+    if (preloaderFallbackTimer) {
+      window.clearTimeout(preloaderFallbackTimer);
+      preloaderFallbackTimer = null;
+    }
+    if (preloaderMinTimer) {
+      window.clearTimeout(preloaderMinTimer);
+      preloaderMinTimer = null;
+    }
+    if (preloaderOuterSafetyTimer) {
+      window.clearTimeout(preloaderOuterSafetyTimer);
+      preloaderOuterSafetyTimer = null;
+    }
+    if (preloaderCleanupTimer) {
+      window.clearTimeout(preloaderCleanupTimer);
+      preloaderCleanupTimer = null;
+    }
+    if (!preloaderVideo) return;
+    preloaderVideo.removeEventListener("loadedmetadata", applyPreloaderRate);
+    preloaderVideo.removeEventListener("loadeddata", onPreloaderVideoReady);
+    preloaderVideo.removeEventListener("canplay", onPreloaderVideoReady);
+    preloaderVideo.removeEventListener("playing", onPreloaderVideoReady);
+    preloaderVideo.removeEventListener("ended", onPreloaderVideoEnded);
+    preloaderVideo.removeEventListener("error", showPreloaderFallback);
+    try {
+      preloaderVideo.pause();
+      preloaderVideo.removeAttribute("src");
+      preloaderVideo.load();
+    } catch { }
+  }
+
+  function tryRevealInitialPage() {
+    if (siteReadyForReveal && preloaderMinTimeElapsed) {
+      revealInitialPage();
+    }
+  }
+
+  function markSiteReadyForReveal() {
+    siteReadyForReveal = true;
+    tryRevealInitialPage();
+  }
+
+  function initPreloaderVideo() {
+    if (!preloaderEl) {
+      preloaderMinTimeElapsed = true;
+      tryRevealInitialPage();
+      return;
+    }
+    // Never block the website indefinitely on slow networks or playback stalls
+    preloaderOuterSafetyTimer = window.setTimeout(() => {
+      siteReadyForReveal = true;
+      preloaderMinTimeElapsed = true;
+      revealInitialPage();
+    }, 7500);
+
+    if (!preloaderVideo || reducedMotionQuery.matches) {
+      showPreloaderFallback();
+      preloaderMinTimeElapsed = true;
+      tryRevealInitialPage();
+      return;
+    }
+
+    preloaderVideo.muted = true;
+    preloaderVideo.playsInline = true;
+    applyPreloaderRate();
+    preloaderVideo.addEventListener("loadedmetadata", applyPreloaderRate);
+    preloaderVideo.addEventListener("loadeddata", onPreloaderVideoReady);
+    preloaderVideo.addEventListener("canplay", onPreloaderVideoReady);
+    preloaderVideo.addEventListener("playing", onPreloaderVideoReady);
+    preloaderVideo.addEventListener("ended", onPreloaderVideoEnded);
+    preloaderVideo.addEventListener("error", showPreloaderFallback);
+
+    preloaderMinTimer = window.setTimeout(() => {
+      preloaderMinTimeElapsed = true;
+      tryRevealInitialPage();
+    }, PRELOADER_MIN_DISPLAY_MS);
+
+    if (preloaderVideo.readyState >= 2) {
+      onPreloaderVideoReady();
+    } else {
+      preloaderFallbackTimer = window.setTimeout(() => {
+        if (!preloaderVideo || preloaderVideo.readyState < 2) {
+          showPreloaderFallback();
+        }
+      }, 450);
+    }
+
+    try {
+      const playPromise = preloaderVideo.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(() => showPreloaderFallback());
+      }
+    } catch {
+      showPreloaderFallback();
+    }
+  }
+
   function revealInitialPage() {
     if (initialPageRevealed) return;
     initialPageRevealed = true;
     preloaderFinished = true;
+    if (preloaderMinTimer) {
+      window.clearTimeout(preloaderMinTimer);
+      preloaderMinTimer = null;
+    }
+    if (preloaderOuterSafetyTimer) {
+      window.clearTimeout(preloaderOuterSafetyTimer);
+      preloaderOuterSafetyTimer = null;
+    }
     document.documentElement.classList.remove("is-initial-loading");
     document.body.classList.remove("is-initial-loading");
-    // Wait two paint frames so the hero/route renders visibly before fading out the black loader
+    // Wait two paint frames so the hero/route renders visibly before fading out the video overlay
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
         if (preloaderEl) preloaderEl.classList.add("is-hidden");
+        preloaderCleanupTimer = window.setTimeout(cleanupPreloaderVideo, 550);
       });
     });
-  }
-
-  function updatePreloaderProgress(pct) {
-    const clamped = clamp(Math.round(pct), 0, 100);
-    if (preloaderBar) preloaderBar.style.transform = `scaleX(${clamped / 100})`;
-    if (preloaderPct) preloaderPct.textContent = `${String(clamped).padStart(3, "0")}%`;
   }
 
   async function startFramePreloading(withOverlay) {
@@ -900,33 +1050,20 @@
       addInitial(Math.round((k / 10) * (totalHero - 1)));
     }
 
-    if (withOverlay && !preloaderStarted && !reducedMotionQuery.matches) {
+    if (withOverlay && !preloaderStarted && !initialPageRevealed && !reducedMotionQuery.matches) {
       preloaderStarted = true;
       if (preloaderEl) preloaderEl.classList.remove("is-hidden");
-      const outerSafetyTimer = window.setTimeout(() => {
-        updatePreloaderProgress(100);
-        revealInitialPage();
-      }, 7500);
 
       await loadHeroFrame(0);
-      let done = 1;
-      updatePreloaderProgress((done / initialHeroIndices.length) * 100);
-      const restInit = initialHeroIndices.slice(1).map((idx) => async () => {
-        await loadHeroFrame(idx);
-        done++;
-        updatePreloaderProgress((done / initialHeroIndices.length) * 100);
-      });
+      const restInit = initialHeroIndices.slice(1).map((idx) => () => loadHeroFrame(idx));
       await Promise.race([
         runQueuedLoads(restInit, 6),
         new Promise((resolve) => window.setTimeout(resolve, 5500))
       ]);
-      window.clearTimeout(outerSafetyTimer);
-      updatePreloaderProgress(100);
-      revealInitialPage();
+      markSiteReadyForReveal();
     } else {
       await loadHeroFrame(0);
-      updatePreloaderProgress(100);
-      revealInitialPage();
+      markSiteReadyForReveal();
       await runQueuedLoads(initialHeroIndices.slice(1).map((idx) => () => loadHeroFrame(idx)), 6);
     }
 
@@ -4843,7 +4980,7 @@
         const y = restoreEntry.scrollY;
         window.requestAnimationFrame(() => window.scrollTo(0, y));
       }
-      revealInitialPage();
+      markSiteReadyForReveal();
     }
 
     // Move keyboard focus to page heading after route render (unless restoring scroll position)
@@ -4994,5 +5131,6 @@
   initCustomCursor();
   initSmoothScroll();
   syncGlobalChrome();
+  initPreloaderVideo();
   resolveRoute();
 })();
